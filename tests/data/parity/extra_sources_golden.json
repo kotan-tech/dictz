@@ -1,0 +1,286 @@
+{
+ "prefs": {
+  "sources.wikipedia": [
+   "en",
+   "Vikisözlük | https://tr.wiktionary.org/w",
+   "de.wikipedia.org",
+   "# off",
+   "https://example.org/wiki/api.php"
+  ],
+  "sources.dict_servers": [
+   "dict://dict.org",
+   "dict.org/wn",
+   "Yerel | localhost:2629/fd-eng-tur"
+  ],
+  "sources.lingualibre": [
+   "eng",
+   "TUR"
+  ],
+  "sources.forvo_key": "KEY1",
+  "sources.forvo_langs": [
+   "en",
+   "tr"
+  ],
+  "sources.programs": [
+   "Espeak | espeak -q --stdout %GDWORD%",
+   "fortune"
+  ],
+  "sources.websites": [
+   "Google | https://www.google.com/search?q=%GDWORD%",
+   "https://tureng.com/en/turkish-english/"
+  ]
+ },
+ "configured": [
+  [
+   "wiki",
+   "Wikipedia (en)",
+   "https://en.wikipedia.org/w",
+   ""
+  ],
+  [
+   "wiki",
+   "Vikisözlük",
+   "https://tr.wiktionary.org/w",
+   ""
+  ],
+  [
+   "wiki",
+   "de.wikipedia.org",
+   "https://de.wikipedia.org/w",
+   ""
+  ],
+  [
+   "wiki",
+   "example.org",
+   "https://example.org/wiki",
+   ""
+  ],
+  [
+   "dict",
+   "dict.org",
+   "dict.org:2628",
+   "*"
+  ],
+  [
+   "dict",
+   "dict.org",
+   "dict.org:2628",
+   "wn"
+  ],
+  [
+   "dict",
+   "Yerel",
+   "localhost:2629",
+   "fd-eng-tur"
+  ],
+  [
+   "lingualibre",
+   "Lingua Libre (eng)",
+   "eng",
+   ""
+  ],
+  [
+   "lingualibre",
+   "Lingua Libre (tur)",
+   "tur",
+   ""
+  ],
+  [
+   "forvo",
+   "Forvo (en)",
+   "en",
+   "KEY1"
+  ],
+  [
+   "forvo",
+   "Forvo (tr)",
+   "tr",
+   "KEY1"
+  ],
+  [
+   "program",
+   "Espeak",
+   "espeak -q --stdout %GDWORD%",
+   ""
+  ],
+  [
+   "program",
+   "fortune",
+   "fortune",
+   ""
+  ],
+  [
+   "website",
+   "Google",
+   "https://www.google.com/search?q=%GDWORD%",
+   ""
+  ],
+  [
+   "website",
+   "tureng.com",
+   "https://tureng.com/en/turkish-english/",
+   ""
+  ]
+ ],
+ "word": "çay & cake/2",
+ "mediawiki_url": [
+  "https://en.wikipedia.org/w/api.php?action=query&prop=extracts&exintro=1&redirects=1&format=json&formatversion=2&titles=%C3%A7ay%20%26%20cake%2F2",
+  "https://tr.wiktionary.org/w/api.php?action=parse&page=%C3%A7ay%20%26%20cake%2F2&prop=text&redirects=1&format=json&formatversion=2&disableeditsection=1&disablelimitreport=1"
+ ],
+ "website_url": [
+  "https://x.org/?q=%C3%A7ay%20%26%20cake%2F2&a=1",
+  "https://y.org/w/%C3%A7ay%20%26%20cake%2F2"
+ ],
+ "lingualibre_url": "https://commons.wikimedia.org/w/api.php?action=query&format=json&list=search&srnamespace=6&srlimit=20&srsearch=%22a.b%28c%29%22%20intitle%3A%2FLL-Q%5B0-9%5D%2B%20%5C%28eng%5C%29-%5B%5E-%5D%2B-a%5C.b%5C%28c%5C%29%5C.wav%2Fi",
+ "forvo_url": "https://apifree.forvo.com/key/K%20Y/format/json/action/word-pronunciations/word/%C3%A7ay%20%26%20cake%2F2/language/en",
+ "mediawiki": [
+  [
+   "{\"batchcomplete\":true,\"query\":{\"pages\":[{\"pageid\":1,\"title\":\"Apple\",\"extract\":\"<p><b>Apple</b> is a fruit.</p>\\n<!-- c -->\"}]}}",
+   "https://en.wikipedia.org/w",
+   "<p><b>Apple</b> is a fruit.</p>"
+  ],
+  [
+   "{\"query\":{\"pages\":[{\"title\":\"Zzz\",\"missing\":true}]}}",
+   "https://en.wikipedia.org/w",
+   ""
+  ],
+  [
+   "{\"parse\":{\"title\":\"kalem\",\"text\":\"<div><style>.a{}</style><p>Bir <a href=\\\"/wiki/yaz%C4%B1_arac%C4%B1#T\\\">yazı aracı</a>, <a href=\\\"/w/index.php?x=1\\\">x</a> <img src=\\\"//upload.wikimedia.org/a.png\\\"><span class=\\\"mw-editsection\\\">[edit]</span></p></div>\"}}",
+   "https://tr.wiktionary.org/w",
+   "<div><p>Bir <a href=\"bword:yazı aracı\">yazı aracı</a>, <a href=\"https://tr.wiktionary.org/w/index.php?x=1\">x</a> <img src=\"https://upload.wikimedia.org/a.png\"></p></div>"
+  ],
+  [
+   "not json",
+   "https://x.org/w",
+   ""
+  ]
+ ],
+ "lingualibre": [
+  "{\"query\":{\"search\":[{\"title\":\"File:LL-Q1860 (eng)-Wodencafe-house.wav\"},{\"title\":\"File:LL-Q1860 (eng)-X-houses.wav\"},{\"title\":\"File:LL-Q150 (fra)-Y-house.wav\"},{\"title\":\"File:LL-Q1860 (eng)-Back ache-House.wav\"}]}}",
+  [
+   "https://commons.wikimedia.org/wiki/Special:FilePath/LL-Q1860_%28eng%29-Wodencafe-house.wav",
+   "https://commons.wikimedia.org/wiki/Special:FilePath/LL-Q1860_%28eng%29-Back_ache-House.wav"
+  ]
+ ],
+ "forvo": [
+  "{\"attributes\":{\"total\":2},\"items\":[{\"username\":\"anna\",\"country\":\"United States\",\"pathmp3\":\"https://apifree.forvo.com/audio/abc\"},{\"username\":\"bob\",\"pathogg\":\"http://x.org/b.ogg\"},{\"username\":\"c\"}]}",
+  [
+   [
+    "https://apifree.forvo.com/audio/abc#.mp3",
+    "anna (United States)"
+   ],
+   [
+    "https://x.org/b.ogg",
+    "bob"
+   ]
+  ]
+ ],
+ "dict": [
+  "220 dict.org server\r\n250 ok\r\n150 2 definitions retrieved\r\n151 \"house\" wn \"WordNet (r) 3.0 (2006)\"\r\nhouse\r\n    n 1: a dwelling\r\n..dot line\r\n.\r\n151 \"house\" gcide \"The Collaborative International Dictionary of English v.0.48\"\r\nHouse \\House\\\r\n.\r\n250 ok [d/m/c = 2/0/20; 0.000r 0.000u 0.000s]\r\n221 bye\r\n",
+  [
+   [
+    "WordNet (r) 3.0 (2006)",
+    "house\n    n 1: a dwelling\n.dot line"
+   ],
+   [
+    "The Collaborative International Dictionary of English v.0.48",
+    "House \\House\\"
+   ]
+  ]
+ ],
+ "split": [
+  [
+   "espeak -q --stdout %GDWORD%",
+   [
+    "espeak",
+    "-q",
+    "--stdout",
+    "%GDWORD%"
+   ],
+   [
+    "espeak",
+    "-q",
+    "--stdout",
+    "w x"
+   ]
+  ],
+  [
+   "\"C:\\Program Files\\x\\y.exe\" /w \"%GDWORD%\"",
+   [
+    "C:\\Program Files\\x\\y.exe",
+    "/w",
+    "%GDWORD%"
+   ],
+   [
+    "C:\\Program Files\\x\\y.exe",
+    "/w",
+    "w x"
+   ]
+  ],
+  [
+   "sh -c 'echo \"$1\"' _ %GDWORD%",
+   [
+    "sh",
+    "-c",
+    "echo \"$1\"",
+    "_",
+    "%GDWORD%"
+   ],
+   [
+    "sh",
+    "-c",
+    "echo \"$1\"",
+    "_",
+    "w x"
+   ]
+  ],
+  [
+   "a\\ b c\"\"d ''",
+   [
+    "a b",
+    "cd",
+    ""
+   ],
+   [
+    "a b",
+    "cd",
+    "",
+    "w x"
+   ]
+  ],
+  [
+   "plain",
+   [
+    "plain"
+   ],
+   [
+    "plain",
+    "w x"
+   ]
+  ],
+  [
+   "  spaced   out  ",
+   [
+    "spaced",
+    "out"
+   ],
+   [
+    "spaced",
+    "out",
+    "w x"
+   ]
+  ],
+  [
+   "mix\"ed q\"uote",
+   [
+    "mixed quote"
+   ],
+   [
+    "mixed quote",
+    "w x"
+   ]
+  ]
+ ],
+ "sound_article": "<p><a href=\"sound://https://a/b.ogg\">🔊</a> b &lt;1&gt;</p><p><a href=\"sound://3.mp3\">🔊</a> x/3.mp3</p>",
+ "website_article": "<p><a href=\"https://g/?q=a&amp;b\">G: a&amp;b</a></p><p class=\"dz-ex\">https://g/?q=a&amp;b</p>"
+}

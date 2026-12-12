@@ -45,6 +45,9 @@ SECTIONS: list[tuple[str, str]] = [
     ("center", "Sözlük Merkezi"),
     ("audio", "Ses"),
     ("history", "Geçmiş ve Favoriler"),
+    ("morphology", "Kök bulma ve harf çevirisi"),
+    ("sources", "Ek kaynaklar"),
+    ("anki", "Anki"),
 ]
 
 def _player_choices() -> tuple[tuple[str, str], ...]:
@@ -126,6 +129,10 @@ SCHEMA: list[Setting] = [
     Setting("article.image_height", "int", 0, "Resim en fazla yüksekliği",
             "piksel; 0 = resmin kendi boyutu (GoldenDict gibi), yalnızca makale genişliğine sığdırılır", min=0, max=4000),
     Setting("article.highlight_color", "color", "#facc15", "Sayfada bul vurgu rengi"),
+    Setting("article.double_click", "choice", "search", "Makalede çift tıklayınca",
+            "Çift tıklanan kelime aranır (kalemler → kalem, books → book: kök bulma açıksa).",
+            choices=(("search", "Bu sekmede ara"), ("new_tab", "Yeni sekmede ara"), ("popup", "Tarama penceresinde ara"),
+                     ("off", "Yalnızca seç"))),
     # -------------------------------------------------------------- search
     Setting("search.live", "bool", True, "Yazarken ara",
             "Kapalıysa yalnızca Enter ile aranır (öneriler yine gösterilir)."),
@@ -149,8 +156,6 @@ SCHEMA: list[Setting] = [
     # ---------------------------------------------------------------- scan
     Setting("scan.enabled", "bool", False, "Taramayı aç",
             "Başka bir uygulamada kopyalanan / seçilen kelime açılır pencerede çevrilir."),
-    Setting("scan.ctrl_c_c", "bool", True, "Ctrl+C+C ile ara",
-            "Kelimeyi seçip Ctrl+C'ye kısa aralıkla iki kez basın."),
     Setting("scan.clipboard", "bool", False, "Her kopyalamada ara",
             "Tek bir Ctrl+C yeter (kopyaladığınız her metin aranır)."),
     Setting("scan.selection", "bool", False, "Seçilen metni ara",
@@ -174,6 +179,13 @@ SCHEMA: list[Setting] = [
             "Örnek: Ctrl+F11, Ctrl+Alt+D. Boş = kapalı."),
     Setting("hotkeys.toggle_scan", "str", "Ctrl+F12", "Taramayı aç/kapat"),
     Setting("hotkeys.lookup_clipboard", "str", "Ctrl+Shift+F11", "Panodaki kelimeyi tarama penceresinde ara"),
+    Setting("hotkeys.ctrl_c_c", "bool", True, "Ctrl+C+C ile her programda ara",
+            "Başka bir programda kelimeyi seçip Ctrl+C'ye kısa aralıkla iki kez basın (GoldenDict gibi). "
+            "Tarama kapalıyken de çalışır."),
+    Setting("hotkeys.ctrl_c_c_target", "choice", "popup", "Ctrl+C+C sonucu",
+            choices=(("popup", "Tarama penceresinde"), ("main", "Ana pencerede"))),
+    Setting("hotkeys.app_shortcuts", "list", [], "Değiştirilmiş kısayollar",
+            "Tercihler → Kısayollar tablosunda değiştirilir."),
     # -------------------------------------------------------- dictionaries
     Setting("dictionaries.folders", "list", [], "Sözlük klasörleri",
             "Açılışta bu klasörlerdeki .ifo / .dsl / .dsl.dz / .bgl dosyaları otomatik eklenir."),
@@ -228,6 +240,47 @@ SCHEMA: list[Setting] = [
             "Eskiler silinir.", min=100, max=1000000),
     Setting("history.clear_on_exit", "bool", False, "Çıkarken geçmişi temizle"),
     Setting("history.favorites_limit", "int", 500, "Yan panelde gösterilen favori", min=10, max=10000),
+    # ---------------------------------------------------------- morphology (0.3.6)
+    Setting("morphology.enabled", "bool", True, "Kelimenin kökünü de ara",
+            "Tam eşleşme yoksa kökü aranır: kalemler → kalem, books → book, went → go."),
+    Setting("morphology.builtin", "bool", True, "Yerleşik kurallar (İngilizce, Türkçe)"),
+    Setting("morphology.always", "bool", False, "Tam eşleşme olsa da kökü göster"),
+    Setting("morphology.folders", "list", [], "Hunspell klasörleri",
+            "xx_YY.aff + xx_YY.dic dosyaları (LibreOffice, Firefox). Linux'ta /usr/share/hunspell kendiliğinden okunur."),
+    Setting("morphology.disabled", "list", [], "Kullanılmayan Hunspell sözlükleri", "Her satıra bir ad, örn. en_GB"),
+    Setting("morphology.transliteration", "list", [], "Harf çevirisi",
+            "Latin harfleriyle yazılan kelime bu alfabelerde de aranır. Her satıra bir kod: "
+            "ru, uk, be, el, de, ar (Buckwalter), ja-hira, ja-kata"),
+    # ------------------------------------------------------------- sources (0.3.6)
+    Setting("sources.sound_dirs", "list", [], "Ses klasörleri",
+            "Kelimeyle aynı adlı ses dosyaları (house.mp3, kalem.ogg) makalede 🔊 olarak çıkar."),
+    Setting("sources.online", "bool", True, "Çevrimiçi kaynakları kullan",
+            "Kapalıyken Wikipedia, DICT, Lingua Libre, Forvo, web siteleri ve programlar sorulmaz."),
+    Setting("sources.timeout", "int", 8, "Çevrimiçi kaynak zaman aşımı (saniye)", min=2, max=60),
+    Setting("sources.wikipedia", "list", [], "Wikipedia / MediaWiki",
+            "Her satıra bir dil kodu (en, tr) ya da bir MediaWiki adresi (https://tr.wiktionary.org/w). "
+            "İsterseniz başına ad: Vikisözlük | https://tr.wiktionary.org/w"),
+    Setting("sources.websites", "list", [], "Web siteleri",
+            "Her satır: Ad | adres; %GDWORD% kelimenin yerine geçer. Makalede bağlantı olarak çıkar."),
+    Setting("sources.dict_servers", "list", [], "DICT sunucuları",
+            "Her satıra bir sunucu: dict://dict.org ya da dict://dict.org/wn (yalnızca bir veritabanı)."),
+    Setting("sources.programs", "list", [], "Programlar",
+            "Her satır: Ad | komut; %GDWORD% kelime. Programın çıktısı (metin ya da HTML) makale olur."),
+    Setting("sources.lingualibre", "list", [], "Lingua Libre dilleri",
+            "Wikimedia Commons'taki telaffuzlar. Her satıra bir ISO 639-3 kodu: eng, tur, fra, deu"),
+    Setting("sources.forvo_key", "str", "", "Forvo API anahtarı", "api.forvo.com'dan alınır."),
+    Setting("sources.forvo_langs", "list", [], "Forvo dilleri", "Her satıra bir dil kodu: en, tr, de"),
+    # ---------------------------------------------------------------- anki (0.3.6)
+    Setting("anki.enabled", "bool", False, "Anki'ye gönder",
+            "Ctrl+Shift+N ya da makalede sağ tık: kelime ve makale yeni bir kart olur. "
+            "Anki'de AnkiConnect eklentisi (2055492159) kurulu ve Anki açık olmalı."),
+    Setting("anki.url", "str", "http://127.0.0.1:8765", "AnkiConnect adresi"),
+    Setting("anki.deck", "str", "dictz", "Deste"),
+    Setting("anki.model", "str", "Basic", "Not türü"),
+    Setting("anki.front_field", "str", "Front", "Ön yüz alanı"),
+    Setting("anki.back_field", "str", "Back", "Arka yüz alanı"),
+    Setting("anki.tags", "str", "dictz", "Etiketler", "Boşlukla ayrılır."),
+    Setting("anki.allow_duplicates", "bool", False, "Aynı kartı yeniden eklemeye izin ver"),
 ]
 
 SCHEMA_BY_KEY: dict[str, Setting] = {s.key: s for s in SCHEMA}
@@ -355,6 +408,11 @@ class Preferences:
         audio = raw.get("audio")
         if isinstance(audio, dict) and audio.get("system_player") is True and "player" not in audio:
             p.values["audio.player"] = "system"
+        # 0.3.6: Ctrl+C+C moved to the shortcuts (it works with the scan off too)
+        scan = raw.get("scan")
+        hot = raw.get("hotkeys")
+        if isinstance(scan, dict) and scan.get("ctrl_c_c") is False and not (isinstance(hot, dict) and "ctrl_c_c" in hot):
+            p.values["hotkeys.ctrl_c_c"] = False
         version = int(p.values.get("state.layout_version") or 0)
         if raw and version < LAYOUT_VERSION:
             if version < 2:

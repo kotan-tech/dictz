@@ -603,6 +603,119 @@ def write_languages() -> None:
     (rs / "languages.json").write_bytes(out.read_bytes())
 
 
+# ------------------------------------------------------------------ 0.3.6
+MORPH_WORDS = ["kalemler", "books", "went", "running", "cities", "carried", "happier", "kitabı", "geliyorum",
+               "evlerimizden", "bigger", "knives", "studying", "dog's", "go", "a", "two words", "Kalemlerde",
+               "kindness", "easily", "ağacı"]
+HUNSPELL_WORDS = {"en_TEST": ["books", "cities", "carried", "carrying", "reopened", "opening", "unhappy", "boxes",
+                              "plays", "replayed", "making", "Dictionaries", "book", "xyz", "played"],
+                  "tr_LONG": ["kalemler", "kitaplar", "masade", "kalemi", "masa", "kalemlerde"]}
+TRANSLIT_CASES = [["privet", "ru"], ["shchuka", "ru"], ["Moskva", "ru"], ["kalimeras", "el"], ["thalassa", "el"],
+                  ["konnichiha", "ja-hira"], ["kitto", "ja-kata"], ["matcha", "ja-hira"], ["shin'ya", "ja-hira"],
+                  ["ktb", "ar"], ["mrHbA", "ar"], ["Mueller", "de"], ["Strasse", "de"], ["shchi", "uk"], ["yizhak", "uk"],
+                  ["bielaruskaja", "be"], ["xyz", "zz"]]
+EXCHANGE_HISTORY = [{"word": "apple", "time": 1765500000, "count": 3},
+                    {"word": 'say "hi", ok', "time": 1765400000, "count": 1, "definition": "line1\nline2\t<b>"},
+                    {"word": "kalem", "time": 0, "count": 2}]
+EXCHANGE_FAVORITES = [{"word": "kalem", "time": 1765500000, "note": "pen, pencil"},
+                      {"word": "kitap", "time": 0, "note": ""},
+                      {"word": "Straße & <tag>", "time": 1765300000, "note": "çok\nsatır", "definition": "x"}]
+EXCHANGE_INPUTS = [["txt", "# GoldenDict history\nword one\n\n  two  \nword one\n"],
+                   ["json", '["a", "b", {"word": "c", "time": "2025-12-12T00:00:00Z", "note": "n"}, 5]'],
+                   ["json", '{"words": ["x", "y"]}'],
+                   ["csv", "Kelime,Tarih\nfoo,2025-01-02\n\"b,ar\",\nbaz,1700000000\n"],
+                   ["tsv", "front\tback\nalpha\tAlpha <b>x</b>\nbeta\n"],
+                   ["html", "<ul><li>one</li><li data-word=\"t&amp;w\"><b>t&amp;w</b><time>2025-12-12T10:00:00Z</time></li></ul>"],
+                   ["md", "# x\n- **bold** (2025-12-12T10:00:00Z) — note here\n* plain\n- **only**\n"]]
+SOURCE_PREFS = {"sources.wikipedia": ["en", "Vikisözlük | https://tr.wiktionary.org/w", "de.wikipedia.org",
+                                      "# off", "https://example.org/wiki/api.php"],
+                "sources.dict_servers": ["dict://dict.org", "dict.org/wn", "Yerel | localhost:2629/fd-eng-tur"],
+                "sources.lingualibre": ["eng", "TUR"],
+                "sources.forvo_key": "KEY1", "sources.forvo_langs": ["en", "tr"],
+                "sources.programs": ["Espeak | espeak -q --stdout %GDWORD%", "fortune"],
+                "sources.websites": ["Google | https://www.google.com/search?q=%GDWORD%", "https://tureng.com/en/turkish-english/"]}
+MW_ANSWERS = [
+    ['{"batchcomplete":true,"query":{"pages":[{"pageid":1,"title":"Apple","extract":"<p><b>Apple</b> is a fruit.</p>\\n<!-- c -->"}]}}', "https://en.wikipedia.org/w"],
+    ['{"query":{"pages":[{"title":"Zzz","missing":true}]}}', "https://en.wikipedia.org/w"],
+    ['{"parse":{"title":"kalem","text":"<div><style>.a{}</style><p>Bir <a href=\\"/wiki/yaz%C4%B1_arac%C4%B1#T\\">yazı aracı</a>, <a href=\\"/w/index.php?x=1\\">x</a> <img src=\\"//upload.wikimedia.org/a.png\\"><span class=\\"mw-editsection\\">[edit]</span></p></div>"}}', "https://tr.wiktionary.org/w"],
+    ['not json', "https://x.org/w"],
+]
+LL_ANSWER = ('{"query":{"search":[{"title":"File:LL-Q1860 (eng)-Wodencafe-house.wav"},'
+             '{"title":"File:LL-Q1860 (eng)-X-houses.wav"},{"title":"File:LL-Q150 (fra)-Y-house.wav"},'
+             '{"title":"File:LL-Q1860 (eng)-Back ache-House.wav"}]}}')
+FORVO_ANSWER = ('{"attributes":{"total":2},"items":[{"username":"anna","country":"United States",'
+                '"pathmp3":"https://apifree.forvo.com/audio/abc"},{"username":"bob","pathogg":"http://x.org/b.ogg"},'
+                '{"username":"c"}]}')
+DICT_ANSWER = ("220 dict.org server\r\n250 ok\r\n150 2 definitions retrieved\r\n"
+               '151 "house" wn "WordNet (r) 3.0 (2006)"\r\nhouse\r\n    n 1: a dwelling\r\n..dot line\r\n.\r\n'
+               '151 "house" gcide "The Collaborative International Dictionary of English v.0.48"\r\nHouse \\House\\\r\n.\r\n'
+               "250 ok [d/m/c = 2/0/20; 0.000r 0.000u 0.000s]\r\n221 bye\r\n")
+COMMANDS_SPLIT = ['espeak -q --stdout %GDWORD%', '"C:\\Program Files\\x\\y.exe" /w "%GDWORD%"',
+                  "sh -c 'echo \"$1\"' _ %GDWORD%", 'a\\ b c""d \'\'', "plain", "  spaced   out  ", 'mix"ed q"uote']
+
+
+def write_036_golden() -> None:
+    from dictz.core import morph, translit
+    from dictz.core import shortcuts as sc
+    from dictz.services import anki, sources
+    from dictz.storage import exchange
+
+    hs = {}
+    for name, words in HUNSPELL_WORDS.items():
+        h = morph.Hunspell(HERE / "hunspell" / f"{name}.aff")
+        hs[name] = [[w, h.stems(w)] for w in words]
+    m = {"builtin": [[w, morph.builtin_candidates(w)] for w in MORPH_WORDS], "hunspell": hs}
+    (HERE / "morph_golden.json").write_text(json.dumps(m, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    tl = {"cases": [[w, c, translit.transliterate(w, c)] for w, c in TRANSLIT_CASES],
+          "alternatives": [[w, translit.alternatives(w, ["ru", "el", "de", "ja-hira"])] for w in
+                           ("privet", "Mueller", "kalem", "привет", "nn")]}
+    (HERE / "translit_golden.json").write_text(json.dumps(tl, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    ex = {"history": EXCHANGE_HISTORY, "favorites": EXCHANGE_FAVORITES, "exports": [], "inputs": []}
+    for kind, recs in (("history", EXCHANGE_HISTORY), ("favorites", EXCHANGE_FAVORITES)):
+        for fmt, _n in exchange.FORMATS:
+            text = exchange.export(kind, recs, fmt)
+            ex["exports"].append([kind, fmt, text, exchange.parse(text, fmt)])
+    for fmt, text in EXCHANGE_INPUTS:
+        ex["inputs"].append([fmt, text, exchange.parse(text, fmt)])
+    ex["format_of"] = [[n, exchange.format_of(n)] for n in ("a.TXT", "b.htm", "c", "d.json", "e.markdown", "f.xyz")]
+    (HERE / "exchange_golden.json").write_text(json.dumps(ex, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    word = "çay & cake/2"
+    src = {
+        "prefs": SOURCE_PREFS,
+        "configured": [[s.kind, s.name, s.target, s.extra] for s in sources.configured(SOURCE_PREFS)],
+        "word": word,
+        "mediawiki_url": [sources.mediawiki_url(b, word) for b in ("https://en.wikipedia.org/w", "https://tr.wiktionary.org/w")],
+        "website_url": [sources.website_url(u, word) for u in ("https://x.org/?q=%GDWORD%&a=1", "https://y.org/w/")],
+        "lingualibre_url": sources.lingualibre_url("eng", "a.b(c)"),
+        "forvo_url": sources.forvo_url("K Y", "en", word),
+        "mediawiki": [[t, b, sources.parse_mediawiki(t, b)] for t, b in MW_ANSWERS],
+        "lingualibre": [LL_ANSWER, sources.parse_lingualibre(LL_ANSWER, "eng", "house")],
+        "forvo": [FORVO_ANSWER, [list(x) for x in sources.parse_forvo(FORVO_ANSWER)]],
+        "dict": [DICT_ANSWER, [list(x) for x in sources.parse_dict_response(DICT_ANSWER)]],
+        "split": [[c, sources.split_command(c), sources.program_args(c, "w x")] for c in COMMANDS_SPLIT],
+        "sound_article": sources.sound_article([("https://a/b.ogg", "b <1>"), ("3.mp3", "x/3.mp3")]),
+        "website_article": sources.website_article("G", "https://g/?q=a&b", "a&b"),
+    }
+    (HERE / "extra_sources_golden.json").write_text(json.dumps(src, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    prefs = {"anki.tags": "dictz, vocab  en", "anki.deck": "", "anki.model": "Basic", "anki.front_field": "Front",
+             "anki.back_field": "", "anki.allow_duplicates": True}
+    an = {"prefs": prefs, "front": "kalem", "back": anki.note_back("pen\n<pencil> & co\n"),
+          "request": anki.note_request(prefs, "kalem", anki.note_back("pen\n<pencil> & co\n")),
+          "errors": [[t, anki.answer_error(t)] for t in ('{"result": 1, "error": null}',
+                                                         '{"result": null, "error": "duplicate"}', "oops")]}
+    (HERE / "anki_golden.json").write_text(json.dumps(an, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    lines = ["anki=Ctrl+K", "print=", "bogus=X", "no equals", "favorite = Ctrl+K "]
+    keys = sc.effective(lines)
+    shc = {"actions": [list(a) for a in sc.ACTIONS], "fixed": [list(a) for a in sc.FIXED],
+           "lines": lines, "overrides": sc.overrides(lines), "effective": keys, "to_lines": sc.to_lines(keys),
+           "conflicts": sc.conflicts(keys), "rows": [list(r) for r in sc.rows(lines)]}
+    (HERE / "shortcuts_golden.json").write_text(json.dumps(shc, ensure_ascii=False, indent=1) + "\n",
+                                                encoding="utf-8")
+    import shutil
+
+    shutil.copyfile(ROOT / "dictz" / "resources" / "translit.json", ROOT / "dictz-rs" / "src" / "translit.json")
+
+
 if __name__ == "__main__":
     write_languages()
     write_i18n()
@@ -614,4 +727,5 @@ if __name__ == "__main__":
     write_registry_golden()
     write_ui_icons()
     write_articles_golden()
+    write_036_golden()
     print("written:", sorted(p.name for p in HERE.iterdir()))

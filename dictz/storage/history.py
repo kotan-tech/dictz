@@ -143,3 +143,50 @@ class HistoryStore:
             cur.execute("SELECT note FROM favorites WHERE word = ?", (word,))
             row = cur.fetchone()
             return row["note"] if row else ""
+
+    # ------------------------------------------------------------ export / import (0.3.6)
+    def history_items(self, limit: int = 1_000_000) -> list[dict]:
+        """``{word, time, count}`` per word, the last looked-up first."""
+        with self._cursor() as cur:
+            cur.execute(
+                "SELECT word, MAX(looked_up) AS t, COUNT(*) AS n FROM history GROUP BY word "
+                "ORDER BY t DESC LIMIT ?", (limit,))
+            return [{"word": r["word"], "time": float(r["t"]), "count": int(r["n"])} for r in cur.fetchall()]
+
+    def favorite_items(self, limit: int = 1_000_000) -> list[dict]:
+        """``{word, time, note}`` per favourite, the newest first."""
+        with self._cursor() as cur:
+            cur.execute("SELECT word, note, added_at FROM favorites ORDER BY added_at DESC LIMIT ?", (limit,))
+            return [{"word": r["word"], "time": float(r["added_at"]), "note": r["note"] or ""}
+                    for r in cur.fetchall()]
+
+    def import_history(self, records: list[dict]) -> int:
+        """Add the words that are not in the history yet. Returns how many."""
+        have = {w["word"] for w in self.history_items()}
+        now = time.time()
+        added = 0
+        with self._cursor() as cur:
+            for r in reversed(records):
+                if r["word"] in have:
+                    continue
+                t = float(r.get("time") or 0) or now
+                for _ in range(max(1, int(r.get("count") or 1))):
+                    cur.execute("INSERT INTO history (word, dictionary, looked_up) VALUES (?, '', ?)", (r["word"], t))
+                have.add(r["word"])
+                added += 1
+        return added
+
+    def import_favorites(self, records: list[dict]) -> int:
+        """Add the favourites that are not there yet (a note fills an empty one)."""
+        now = time.time()
+        added = 0
+        with self._cursor() as cur:
+            for r in reversed(records):
+                t = float(r.get("time") or 0) or now
+                cur.execute("INSERT OR IGNORE INTO favorites (word, note, added_at) VALUES (?, ?, ?)",
+                            (r["word"], r.get("note", ""), t))
+                if cur.rowcount:
+                    added += 1
+                elif r.get("note"):
+                    cur.execute("UPDATE favorites SET note = ? WHERE word = ? AND note = ''", (r["note"], r["word"]))
+        return added

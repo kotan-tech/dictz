@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.6] — 2026-12-12
+
+His words: "bir kelimenin üzerine çift tıkladığımızda arasın, kalemler'e tıklayınca kalem'i arasın, books ise book … Ctrl+C+C ile tüm programların üzerinde yakalasın ve shortcuts altında özelleştirilebilsin … Anki … export ve import'u çok geliştir … resimdeki GoldenDict özelliklerinin hepsi olsun". Both editions.
+
+### Added
+- **Double click in an article looks the word up** (Tercihler → Makale: this tab, a new tab, the scan popup, or only select).
+- **Base forms (morphology):** "kalemler" finds "kalem", "books" "book", "went" "go" — built-in English and Turkish rules, plus Hunspell dictionaries (`.aff` / `.dic`; `/usr/share/hunspell` on Linux, any folder in Tercihler). Used when the word itself is not found (or always, if chosen), by the search box, Enter, double click, the scan popup and `dct lookup`; `dct stem WORD` lists the forms.
+- **Transliteration:** a word typed in Latin letters is also looked up in Russian, Ukrainian, Belarusian, Greek, Arabic (Buckwalter), Japanese hiragana / katakana and German umlauts ("privet" → "привет").
+- **Extra sources, like GoldenDict's Sources tabs:** sound folders (house.mp3 → 🔊 under the word), Wikipedia / any MediaWiki (Wiktionary), websites (`%GDWORD%` link), DICT servers (dict.org), programs (their output becomes an article), Lingua Libre and Forvo pronunciations. Online ones are asked in the background and added to the page when they answer; a switch turns them all off.
+- **Ctrl+C+C works in every program** with the scan off too, and opens the scan popup or the main window (Tercihler → Kısayollar).
+- **Every shortcut can be changed:** Tercihler → Kısayollar has the global hotkeys, Ctrl+C+C and a table of all window shortcuts (click, press the new keys; reset; switch off; clashes shown). Menus show the keys in use.
+- **Anki:** *Anki'ye kart olarak gönder* (Ctrl+Shift+N, Düzen menu, right click) makes a card from the word and the article (or the selection) through AnkiConnect; deck, note type, fields and tags in Tercihler → Anki.
+- **History and favourites export / import** in TXT, CSV, Anki TSV (with the articles), JSON, HTML (a page with dates and articles) and Markdown — Dosya → Dışa / içe aktar, and `dct history --export / --import FILE`, `dct favorites export / import FILE` (`-` = stdout / stdin).
+
 ## [0.3.5] — 2026-12-12
 
 His words: "tüm problemleri çöz, yeni versiyonları çıkaralım". The biggest thing GoldenDict opens and dictz did not: MDict.

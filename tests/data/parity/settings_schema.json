@@ -500,6 +500,31 @@
   "help": ""
  },
  {
+  "key": "article.double_click",
+  "kind": "choice",
+  "default": "search",
+  "label": "Makalede çift tıklayınca",
+  "help": "Çift tıklanan kelime aranır (kalemler → kalem, books → book: kök bulma açıksa).",
+  "choices": [
+   [
+    "search",
+    "Bu sekmede ara"
+   ],
+   [
+    "new_tab",
+    "Yeni sekmede ara"
+   ],
+   [
+    "popup",
+    "Tarama penceresinde ara"
+   ],
+   [
+    "off",
+    "Yalnızca seç"
+   ]
+  ]
+ },
+ {
   "key": "search.live",
   "kind": "bool",
   "default": true,
@@ -617,13 +642,6 @@
   "default": false,
   "label": "Taramayı aç",
   "help": "Başka bir uygulamada kopyalanan / seçilen kelime açılır pencerede çevrilir."
- },
- {
-  "key": "scan.ctrl_c_c",
-  "kind": "bool",
-  "default": true,
-  "label": "Ctrl+C+C ile ara",
-  "help": "Kelimeyi seçip Ctrl+C'ye kısa aralıkla iki kez basın."
  },
  {
   "key": "scan.clipboard",
@@ -746,6 +764,37 @@
   "default": "Ctrl+Shift+F11",
   "label": "Panodaki kelimeyi tarama penceresinde ara",
   "help": ""
+ },
+ {
+  "key": "hotkeys.ctrl_c_c",
+  "kind": "bool",
+  "default": true,
+  "label": "Ctrl+C+C ile her programda ara",
+  "help": "Başka bir programda kelimeyi seçip Ctrl+C'ye kısa aralıkla iki kez basın (GoldenDict gibi). Tarama kapalıyken de çalışır."
+ },
+ {
+  "key": "hotkeys.ctrl_c_c_target",
+  "kind": "choice",
+  "default": "popup",
+  "label": "Ctrl+C+C sonucu",
+  "help": "",
+  "choices": [
+   [
+    "popup",
+    "Tarama penceresinde"
+   ],
+   [
+    "main",
+    "Ana pencerede"
+   ]
+  ]
+ },
+ {
+  "key": "hotkeys.app_shortcuts",
+  "kind": "list",
+  "default": [],
+  "label": "Değiştirilmiş kısayollar",
+  "help": "Tercihler → Kısayollar tablosunda değiştirilir."
  },
  {
   "key": "dictionaries.folders",
@@ -980,5 +1029,175 @@
   "help": "",
   "min": 10,
   "max": 10000
+ },
+ {
+  "key": "morphology.enabled",
+  "kind": "bool",
+  "default": true,
+  "label": "Kelimenin kökünü de ara",
+  "help": "Tam eşleşme yoksa kökü aranır: kalemler → kalem, books → book, went → go."
+ },
+ {
+  "key": "morphology.builtin",
+  "kind": "bool",
+  "default": true,
+  "label": "Yerleşik kurallar (İngilizce, Türkçe)",
+  "help": ""
+ },
+ {
+  "key": "morphology.always",
+  "kind": "bool",
+  "default": false,
+  "label": "Tam eşleşme olsa da kökü göster",
+  "help": ""
+ },
+ {
+  "key": "morphology.folders",
+  "kind": "list",
+  "default": [],
+  "label": "Hunspell klasörleri",
+  "help": "xx_YY.aff + xx_YY.dic dosyaları (LibreOffice, Firefox). Linux'ta /usr/share/hunspell kendiliğinden okunur."
+ },
+ {
+  "key": "morphology.disabled",
+  "kind": "list",
+  "default": [],
+  "label": "Kullanılmayan Hunspell sözlükleri",
+  "help": "Her satıra bir ad, örn. en_GB"
+ },
+ {
+  "key": "morphology.transliteration",
+  "kind": "list",
+  "default": [],
+  "label": "Harf çevirisi",
+  "help": "Latin harfleriyle yazılan kelime bu alfabelerde de aranır. Her satıra bir kod: ru, uk, be, el, de, ar (Buckwalter), ja-hira, ja-kata"
+ },
+ {
+  "key": "sources.sound_dirs",
+  "kind": "list",
+  "default": [],
+  "label": "Ses klasörleri",
+  "help": "Kelimeyle aynı adlı ses dosyaları (house.mp3, kalem.ogg) makalede 🔊 olarak çıkar."
+ },
+ {
+  "key": "sources.online",
+  "kind": "bool",
+  "default": true,
+  "label": "Çevrimiçi kaynakları kullan",
+  "help": "Kapalıyken Wikipedia, DICT, Lingua Libre, Forvo, web siteleri ve programlar sorulmaz."
+ },
+ {
+  "key": "sources.timeout",
+  "kind": "int",
+  "default": 8,
+  "label": "Çevrimiçi kaynak zaman aşımı (saniye)",
+  "help": "",
+  "min": 2,
+  "max": 60
+ },
+ {
+  "key": "sources.wikipedia",
+  "kind": "list",
+  "default": [],
+  "label": "Wikipedia / MediaWiki",
+  "help": "Her satıra bir dil kodu (en, tr) ya da bir MediaWiki adresi (https://tr.wiktionary.org/w). İsterseniz başına ad: Vikisözlük | https://tr.wiktionary.org/w"
+ },
+ {
+  "key": "sources.websites",
+  "kind": "list",
+  "default": [],
+  "label": "Web siteleri",
+  "help": "Her satır: Ad | adres; %GDWORD% kelimenin yerine geçer. Makalede bağlantı olarak çıkar."
+ },
+ {
+  "key": "sources.dict_servers",
+  "kind": "list",
+  "default": [],
+  "label": "DICT sunucuları",
+  "help": "Her satıra bir sunucu: dict://dict.org ya da dict://dict.org/wn (yalnızca bir veritabanı)."
+ },
+ {
+  "key": "sources.programs",
+  "kind": "list",
+  "default": [],
+  "label": "Programlar",
+  "help": "Her satır: Ad | komut; %GDWORD% kelime. Programın çıktısı (metin ya da HTML) makale olur."
+ },
+ {
+  "key": "sources.lingualibre",
+  "kind": "list",
+  "default": [],
+  "label": "Lingua Libre dilleri",
+  "help": "Wikimedia Commons'taki telaffuzlar. Her satıra bir ISO 639-3 kodu: eng, tur, fra, deu"
+ },
+ {
+  "key": "sources.forvo_key",
+  "kind": "str",
+  "default": "",
+  "label": "Forvo API anahtarı",
+  "help": "api.forvo.com'dan alınır."
+ },
+ {
+  "key": "sources.forvo_langs",
+  "kind": "list",
+  "default": [],
+  "label": "Forvo dilleri",
+  "help": "Her satıra bir dil kodu: en, tr, de"
+ },
+ {
+  "key": "anki.enabled",
+  "kind": "bool",
+  "default": false,
+  "label": "Anki'ye gönder",
+  "help": "Ctrl+Shift+N ya da makalede sağ tık: kelime ve makale yeni bir kart olur. Anki'de AnkiConnect eklentisi (2055492159) kurulu ve Anki açık olmalı."
+ },
+ {
+  "key": "anki.url",
+  "kind": "str",
+  "default": "http://127.0.0.1:8765",
+  "label": "AnkiConnect adresi",
+  "help": ""
+ },
+ {
+  "key": "anki.deck",
+  "kind": "str",
+  "default": "dictz",
+  "label": "Deste",
+  "help": ""
+ },
+ {
+  "key": "anki.model",
+  "kind": "str",
+  "default": "Basic",
+  "label": "Not türü",
+  "help": ""
+ },
+ {
+  "key": "anki.front_field",
+  "kind": "str",
+  "default": "Front",
+  "label": "Ön yüz alanı",
+  "help": ""
+ },
+ {
+  "key": "anki.back_field",
+  "kind": "str",
+  "default": "Back",
+  "label": "Arka yüz alanı",
+  "help": ""
+ },
+ {
+  "key": "anki.tags",
+  "kind": "str",
+  "default": "dictz",
+  "label": "Etiketler",
+  "help": "Boşlukla ayrılır."
+ },
+ {
+  "key": "anki.allow_duplicates",
+  "kind": "bool",
+  "default": false,
+  "label": "Aynı kartı yeniden eklemeye izin ver",
+  "help": ""
  }
 ]

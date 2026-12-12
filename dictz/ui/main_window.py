@@ -67,6 +67,7 @@ from .definition_tabs import DefinitionTabs
 from .definition_view import group_by_dictionary, webengine_note
 from .dictbar import DictionaryStrip
 from .dictionary_manager import file_filter, info_html
+from .extras import ExtrasMixin
 from .icons import app_icon, icon
 from .pairfilter import LangsDialog, PairButton
 from .preferences_dialog import PreferencesDialog
@@ -157,7 +158,7 @@ class UpdateChecker(QThread):
             self.result.emit("", str(exc))
 
 
-class MainWindow(QMainWindow):
+class MainWindow(ExtrasMixin, QMainWindow):
     hotkey_pressed = Signal(str)
     remote_request = Signal(dict)
     _suggest_result = Signal(str, str, object)  # kind, query, result (from the suggestion thread)
@@ -204,6 +205,7 @@ class MainWindow(QMainWindow):
         self._build_shortcuts()
         self.scanner = ClipboardScanner(self.prefs, self)
         self.scanner.word_found.connect(self.popup_lookup)
+        self._init_extras()
         self.hotkey_pressed.connect(self._on_hotkey)
         self.remote_request.connect(self._on_remote)
 
@@ -449,7 +451,7 @@ class MainWindow(QMainWindow):
         self.sidebar.clear_history_requested.connect(self._clear_history)
         self.sidebar.history_remove_requested.connect(self._remove_history_word)
         self.sidebar.favorite_remove_requested.connect(self._remove_favorite)
-        self.sidebar.export_favorites_requested.connect(self._export_favorites)
+        self.sidebar.export_favorites_requested.connect(lambda: self._export_items("favorites"))
         self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self.sidebar)
         self.sidebar.setMinimumWidth(170)
         self.resizeDocks([self.sidebar], [230], Qt.Orientation.Horizontal)
@@ -493,7 +495,12 @@ class MainWindow(QMainWindow):
         m = mb.addMenu(t("&Dosya"))
         m.addAction(self._act(t("Makaleyi HTML olarak &kaydet…"), self._save_article, "Ctrl+S", "save"))
         m.addAction(self._act(t("Makaleyi yazdır…"), self._print_article, "Ctrl+P"))
-        m.addAction(self._act(t("Favorileri dışa aktar…"), self._export_favorites))
+        ex = m.addMenu(icon("upload"), t("Dışa / içe aktar"))
+        ex.addAction(self._act(t("Favorileri dışa aktar…"), lambda: self._export_items("favorites")))
+        ex.addAction(self._act(t("Favorileri içe aktar…"), lambda: self._import_items("favorites")))
+        ex.addSeparator()
+        ex.addAction(self._act(t("Geçmişi dışa aktar…"), lambda: self._export_items("history")))
+        ex.addAction(self._act(t("Geçmişi içe aktar…"), lambda: self._import_items("history")))
         m.addSeparator()
         m.addAction(self._act(t("Masaüstü kısayolu oluştur"), self._create_shortcuts))
         m.addAction(self._act(t("Çı&kış"), self.quit_app, "Ctrl+Q"))
@@ -501,6 +508,7 @@ class MainWindow(QMainWindow):
         e = mb.addMenu(t("&Düzen"))
         e.addAction(self._act(t("Kelimeyi kopyala"), self._copy_current_word, "Ctrl+Shift+C", "copy"))
         e.addAction(self._act(t("Makaleyi metin olarak kopyala"), self._copy_article, "Ctrl+Shift+A"))
+        e.addAction(self._act(t("Anki'ye kart olarak gönder"), lambda: self._send_to_anki(), "Ctrl+Shift+N"))
         e.addSeparator()
         e.addAction(self._act(t("Arama kutusuna odaklan"), self._focus_search, "Ctrl+F"))
         e.addAction(self._act(t("Sayfada bul…"), self._open_find, "Ctrl+Shift+F"))
@@ -584,7 +592,6 @@ class MainWindow(QMainWindow):
         h.addAction(self._act(t("&Hakkında"), self._about))
 
     def _build_shortcuts(self) -> None:
-        QShortcut(QKeySequence("Ctrl+Return"), self.search_box).activated.connect(self._run_search_new_tab)
         QShortcut(QKeySequence("Escape"), self.find_bar).activated.connect(self._close_find)
 
     def eventFilter(self, obj, event):  # noqa: N802
@@ -804,6 +811,7 @@ class MainWindow(QMainWindow):
         self._update_zoom_label()
         self._refresh_dictionaries()
         self._apply_scan_prefs()
+        self._apply_extras_prefs()
         if p["general.autostart"] != getattr(self, "_autostart_synced", None):
             self._autostart_synced = p["general.autostart"]
             self._sync_autostart()
@@ -866,6 +874,11 @@ class MainWindow(QMainWindow):
             return entries, []
         entries = self._case_filter(
             query, qm.search(query, exact=True, dictionaries=dictionaries, max_articles=limit))
+        # kalemler → kalem, books → book, privet → привет (0.3.6)
+        if (p["morphology.enabled"] or self._translit) and (not entries or p["morphology.always"]):
+            entries += self._morph_entries(query, dictionaries, limit - len(entries), entries)
+        if dictionaries is None:
+            entries += self._sound_entries(query)
         if not entries and p["search.ignore_punctuation"]:
             # "ice-cream" → "ice cream", "icecream" (GoldenDict: ignore punctuation / whitespace)
             for w in qm.loose_matches(query):
@@ -924,8 +937,11 @@ class MainWindow(QMainWindow):
         if not p["search.live"] or "*" in query or "?" in query:
             return
         started = time.perf_counter()
-        entries = self._case_filter(
-            query, self.query_manager.search(query, exact=True, max_articles=int(p["search.max_articles"])))
+        limit = int(p["search.max_articles"])
+        entries = self._case_filter(query, self.query_manager.search(query, exact=True, max_articles=limit))
+        if not entries or p["morphology.always"]:
+            entries += self._morph_entries(query, None, limit - len(entries), entries)
+        entries += self._sound_entries(query)
         if entries:
             self._display_in_current(query, entries, None, started)
             self._push_nav(query)
@@ -994,6 +1010,7 @@ class MainWindow(QMainWindow):
         self._after_display(word, entries, started)
 
     def _after_display(self, word: str, entries: list[DictionaryEntry], started: float | None) -> None:
+        self._schedule_online(word)
         self._update_favorite_button(word)
         self._remember_sounds(entries)
         self._update_sound_button()
@@ -1206,6 +1223,8 @@ class MainWindow(QMainWindow):
                         t("Favorilerden çıkar") if fav else t("Favorilere ekle"),
                         lambda: self._toggle_favorite_word(sel))
             m.addAction(icon("copy"), t("Kopyala"), lambda: v.copy_selection() if v else None)
+            m.addAction(icon("upload"), t("Anki'ye gönder"),
+                        lambda: self._send_to_anki(self.tabs.current_word() or sel, sel))
             m.addSeparator()
             web = m.addMenu(icon("link"), t("Web'de ara"))
             for label, url in (("Google", "https://www.google.com/search?q={q}"),
@@ -1220,6 +1239,8 @@ class MainWindow(QMainWindow):
                 m.addAction(icon("star-filled" if fav else "star"),
                             (t("Favorilerden çıkar") if fav else t("Favorilere ekle")) + f": {word}",
                             lambda: self._toggle_favorite_word(word))
+            if word:
+                m.addAction(icon("upload"), t("Anki'ye kart olarak gönder"), lambda: self._send_to_anki(word))
             if self._sounds:
                 m.addAction(icon("sound"), t("Sesi çal") + " (Alt+S)", self._play_next_sound)
             m.addSeparator()
@@ -1264,14 +1285,6 @@ class MainWindow(QMainWindow):
         self.history.remove_favorite(word)
         self._refresh_favorites_pane()
         self._update_favorite_button(self.tabs.current_word())
-
-    def _export_favorites(self) -> None:
-        path, _ = QFileDialog.getSaveFileName(self, t("Favorileri dışa aktar"), "dictz-favoriler.txt",
-                                              t("Metin (*.txt);;CSV (*.csv)"))
-        if path:
-            words = self.history.favorites(1_000_000)
-            Path(path).write_text("\n".join(words) + "\n", encoding="utf-8")
-            self.statusBar().showMessage(t("{n} favori kaydedildi: {path}", n=len(words), path=path), 4000)
 
     def _clear_history(self) -> None:
         if QMessageBox.question(self, t("Geçmişi temizle"), t("Tüm arama geçmişini silmek istediğinizden emin misiniz?")) \
@@ -1810,7 +1823,9 @@ class MainWindow(QMainWindow):
 
     # ================================================================ help
     def _show_shortcuts(self) -> None:
-        from ..core.shortcuts import SHORTCUTS
+        from ..core.shortcuts import rows
+
+        SHORTCUTS = rows(self.prefs["hotkeys.app_shortcuts"])  # noqa: N806
 
         rows = "".join(f"<tr><td><b>{k}</b></td><td>{t(v)}</td></tr>" for k, v in SHORTCUTS)
         QMessageBox.information(self, t("Kısayollar"), f"<table cellpadding=3>{rows}</table>")

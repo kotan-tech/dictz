@@ -1,0 +1,49 @@
+{
+ "prefs": {
+  "anki.tags": "dictz, vocab  en",
+  "anki.deck": "",
+  "anki.model": "Basic",
+  "anki.front_field": "Front",
+  "anki.back_field": "",
+  "anki.allow_duplicates": true
+ },
+ "front": "kalem",
+ "back": "pen<br>&lt;pencil&gt; &amp; co",
+ "request": {
+  "action": "addNote",
+  "version": 6,
+  "params": {
+   "note": {
+    "deckName": "Default",
+    "modelName": "Basic",
+    "fields": {
+     "Front": "kalem",
+     "Back": "pen<br>&lt;pencil&gt; &amp; co"
+    },
+    "options": {
+     "allowDuplicate": true,
+     "duplicateScope": "deck"
+    },
+    "tags": [
+     "dictz",
+     "vocab",
+     "en"
+    ]
+   }
+  }
+ },
+ "errors": [
+  [
+   "{\"result\": 1, \"error\": null}",
+   null
+  ],
+  [
+   "{\"result\": null, \"error\": \"duplicate\"}",
+   "duplicate"
+  ],
+  [
+   "oops",
+   "oops"
+  ]
+ ]
+}

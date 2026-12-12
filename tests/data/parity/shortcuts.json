@@ -1,14 +1,14 @@
 [
  [
-  "Ctrl+F",
-  "Arama kutusuna odaklan"
- ],
- [
   "Enter",
   "Ara (sonuç yoksa “Bunu mu demek istediniz?”)"
  ],
  [
-  "Ctrl+Enter",
+  "Ctrl+F",
+  "Arama kutusuna odaklan"
+ ],
+ [
+  "Ctrl+Return",
   "Yeni sekmede ara"
  ],
  [
@@ -20,12 +20,20 @@
   "Sekmeyi kapat"
  ],
  [
-  "Ctrl+Tab / Ctrl+Shift+Tab",
-  "Sonraki / önceki sekme"
+  "Ctrl+Tab",
+  "Sonraki sekme"
  ],
  [
-  "Alt+← / Alt+→",
-  "Geri / ileri"
+  "Ctrl+Shift+Tab",
+  "Önceki sekme"
+ ],
+ [
+  "Alt+Left",
+  "Geri"
+ ],
+ [
+  "Alt+Right",
+  "İleri"
  ],
  [
   "Alt+S",
@@ -38,6 +46,10 @@
  [
   "Ctrl+D",
   "Favorilere ekle / çıkar"
+ ],
+ [
+  "Ctrl+Shift+N",
+  "Anki'ye kart olarak gönder"
  ],
  [
   "Ctrl+Shift+C",
@@ -60,12 +72,24 @@
   "Sayfada bul"
  ],
  [
-  "F3 / Shift+F3",
-  "Sonraki / önceki eşleşme"
+  "F3",
+  "Sonraki eşleşme"
  ],
  [
-  "Ctrl+= / Ctrl+- / Ctrl+0",
-  "Büyüt / küçült / sıfırla"
+  "Shift+F3",
+  "Önceki eşleşme"
+ ],
+ [
+  "Ctrl+=",
+  "Büyüt"
+ ],
+ [
+  "Ctrl+-",
+  "Küçült"
+ ],
+ [
+  "Ctrl+0",
+  "Yakınlaştırmayı sıfırla"
  ],
  [
   "Ctrl+B",
@@ -84,15 +108,31 @@
   "Klasör ekle"
  ],
  [
+  "Ctrl+Shift+L",
+  "Bağlantıdan sözlük ekle…"
+ ],
+ [
   "Ctrl+M",
   "Sözlük yöneticisi"
+ ],
+ [
+  "Ctrl+Shift+M",
+  "Sözlük indir (katalog)…"
  ],
  [
   "Ctrl+,",
   "Tercihler"
  ],
  [
+  "F1",
+  "Kısayollar"
+ ],
+ [
   "Ctrl+Q",
   "Çıkış"
+ ],
+ [
+  "Ctrl+C+C",
+  "Başka bir programda seçili kelimeyi ara"
  ]
 ]

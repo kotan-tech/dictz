@@ -68,12 +68,16 @@
   "export a dictionary as tsv / json / txt"
  ],
  [
+  "stem",
+  "base forms of a word (morphology, transliteration)"
+ ],
+ [
   "history",
-  "lookup history"
+  "lookup history (--export / --import FILE)"
  ],
  [
   "favorites",
-  "favorite words"
+  "favorite words (export / import FILE)"
  ],
  [
   "config",

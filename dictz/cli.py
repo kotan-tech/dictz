@@ -41,8 +41,9 @@ COMMANDS = [
     ("reindex", "rebuild the search index"),
     ("scan", "find dictionary files in folders"),
     ("dump", "export a dictionary as tsv / json / txt"),
-    ("history", "lookup history"),
-    ("favorites", "favorite words"),
+    ("stem", "base forms of a word (morphology, transliteration)"),
+    ("history", "lookup history (--export / --import FILE)"),
+    ("favorites", "favorite words (export / import FILE)"),
     ("config", "show and change settings"),
     ("paths", "where dictz keeps its files"),
     ("doctor", "check the installation"),
@@ -236,6 +237,12 @@ def cmd_lookup(ctx: Ctx, args) -> int:
     limit = args.limit or int(p["search.max_articles"])
     started = time.perf_counter()
     entries = qm.search(word, exact=not args.prefix, dictionaries=names, max_articles=limit)
+    if not entries and not args.prefix:
+        # kalemler → kalem, books → book, privet → привет (0.3.6)
+        for form in _forms(p, word):
+            entries += qm.search(form, exact=True, dictionaries=names, max_articles=limit - len(entries))
+            if len(entries) >= limit:
+                break
     if not entries and not args.prefix and p["search.prefix_fallback"]:
         entries = qm.search(word, exact=False, dictionaries=names, max_articles=limit)
     if not entries and args.fuzzy is not False and p["search.fuzzy"]:
@@ -669,7 +676,54 @@ def cmd_dump(ctx: Ctx, args) -> int:
     return 0
 
 
+def _forms(p, word: str) -> list[str]:
+    """Base forms and other alphabets of ``word`` the settings ask for."""
+    from .core import translit
+    from .core.morph import Morphology
+
+    out = translit.alternatives(word, [c for c in p["morphology.transliteration"] if c.strip()])
+    if p["morphology.enabled"]:
+        out += Morphology(list(p["morphology.folders"]), bool(p["morphology.builtin"]),
+                          list(p["morphology.disabled"])).forms(word)
+    return [f for f in dict.fromkeys(out) if f != word]
+
+
+def cmd_stem(ctx: Ctx, args) -> int:
+    word = " ".join(args.word).strip()
+    forms = _forms(ctx.prefs, word)
+    if args.json:
+        _print_json(forms)
+    else:
+        for f in forms:
+            print(f)
+    return 0 if forms else 1
+
+
+def _export_import(ctx: Ctx, kind: str, export: str | None, import_: str | None, fmt: str | None) -> int:
+    from .storage import exchange
+
+    h = ctx.history
+    if export:
+        f = fmt or exchange.format_of(export)
+        records = h.favorite_items() if kind == "favorites" else h.history_items()
+        text = exchange.export(kind, records, f)
+        if export == "-":
+            sys.stdout.write(text)
+        else:
+            Path(export).write_text(text, encoding="utf-8")
+            print(f"wrote {len(records)} words to {export}", file=sys.stderr)
+        return 0
+    f = fmt or exchange.format_of(import_ or "")
+    text = sys.stdin.read() if import_ == "-" else Path(import_ or "").read_text(encoding="utf-8", errors="replace")
+    records = exchange.parse(text, f)
+    n = h.import_favorites(records) if kind == "favorites" else h.import_history(records)
+    print(f"added {n} of {len(records)} words")
+    return 0
+
+
 def cmd_history(ctx: Ctx, args) -> int:
+    if args.export or args.import_:
+        return _export_import(ctx, "history", args.export, args.import_, args.format)
     if args.clear:
         ctx.history.clear_history()
         print("history cleared")
@@ -688,6 +742,11 @@ def cmd_history(ctx: Ctx, args) -> int:
 
 def cmd_favorites(ctx: Ctx, args) -> int:
     action = args.action or "list"
+    if action in ("export", "import"):
+        if not args.words:
+            raise SystemExit(f"error: favorites {action} needs a FILE (- = standard input / output)")
+        return _export_import(ctx, "favorites", args.words[0] if action == "export" else None,
+                              args.words[0] if action == "import" else None, args.format)
     if action == "add":
         for w in args.words:
             ctx.history.add_favorite(w)
@@ -876,7 +935,7 @@ _dictz() {{
             local IFS=$'\\n'
             COMPREPLY=( $(compgen -W "$(dictz dicts --names 2>/dev/null)" -- "$cur") ) ;;
         config) COMPREPLY=( $(compgen -W "list get set reset path export import" -- "$cur") ) ;;
-        favorites|fav) COMPREPLY=( $(compgen -W "list add remove clear" -- "$cur") ) ;;
+        favorites|fav) COMPREPLY=( $(compgen -W "list add remove clear export import" -- "$cur") ) ;;
         completion) COMPREPLY=( $(compgen -W "bash zsh fish powershell" -- "$cur") ) ;;
         watch) COMPREPLY=( $(compgen -W "on off toggle status" -- "$cur") ) ;;
         shortcut) COMPREPLY=( $(compgen -W "--remove --desktop-only --menu-only" -- "$cur") ) ;;
@@ -900,7 +959,7 @@ _dictz() {{
     case "${{words[2]}}" in
         enable|disable|remove|rm|move|info|reindex|dump) compadd -- ${{(f)"$(dictz dicts --names 2>/dev/null)"}} ;;
         config) compadd -- list get set reset path export import ;;
-        favorites|fav) compadd -- list add remove clear ;;
+        favorites|fav) compadd -- list add remove clear export import ;;
         completion) compadd -- bash zsh fish powershell ;;
         watch) compadd -- on off toggle status ;;
         shortcut) compadd -- --remove --desktop-only --menu-only ;;
@@ -922,7 +981,7 @@ compdef _dictz dictz dct
                      "-a '(dictz dicts --names 2>/dev/null)'")
         lines.append("complete -c dictz -n '__fish_seen_subcommand_from config' "
                      "-a 'list get set reset path export import'")
-        lines.append("complete -c dictz -n '__fish_seen_subcommand_from favorites fav' -a 'list add remove clear'")
+        lines.append("complete -c dictz -n '__fish_seen_subcommand_from favorites fav' -a 'list add remove clear export import'")
         lines.append("complete -c dictz -n '__fish_seen_subcommand_from completion' -a 'bash zsh fish powershell'")
         lines.append("complete -c dictz -n '__fish_seen_subcommand_from watch' -a 'on off toggle status'")
         lines.append("complete -c dictz -n '__fish_seen_subcommand_from shortcut' -l remove -l desktop-only -l menu-only")
@@ -1234,15 +1293,25 @@ def build_parser() -> argparse.ArgumentParser:
     dp.add_argument("-F", "--format", choices=["tsv", "json", "txt"], default="tsv")
     dp.add_argument("-o", "--output", metavar="FILE")
 
+    st = add("stem")
+    st.add_argument("word", nargs="+")
+    st.add_argument("--json", action="store_true")
+
     hs = add("history")
     hs.add_argument("-n", "--limit", type=int, default=50, metavar="N")
     hs.add_argument("--json", action="store_true")
     hs.add_argument("--clear", action="store_true", help="delete all history")
     hs.add_argument("--remove", metavar="WORD", help="delete one word from the history")
+    hs.add_argument("--export", metavar="FILE", help="write the history (.txt .csv .tsv .json .html .md; - = stdout)")
+    hs.add_argument("--import", dest="import_", metavar="FILE", help="add the words of an exported file")
+    hs.add_argument("-F", "--format", choices=["txt", "csv", "tsv", "json", "html", "md"],
+                    help="file format (default: from the file name)")
 
     fv = add("favorites", ["fav"])
-    fv.add_argument("action", nargs="?", choices=["list", "add", "remove", "clear"])
-    fv.add_argument("words", nargs="*", metavar="WORD")
+    fv.add_argument("action", nargs="?", choices=["list", "add", "remove", "clear", "export", "import"])
+    fv.add_argument("words", nargs="*", metavar="WORD|FILE")
+    fv.add_argument("-F", "--format", choices=["txt", "csv", "tsv", "json", "html", "md"],
+                    help="file format for export / import (default: from the file name)")
     fv.add_argument("-n", "--limit", type=int, default=500, metavar="N")
     fv.add_argument("--json", action="store_true")
 
@@ -1295,7 +1364,7 @@ HANDLERS = {
     "dicts": cmd_dicts, "add": cmd_add, "remove": cmd_remove, "pairs": cmd_pairs, "langs": cmd_langs,
     "enable": lambda c, a: cmd_enable(c, a, True), "disable": lambda c, a: cmd_enable(c, a, False),
     "move": cmd_move, "info": cmd_info, "reindex": cmd_reindex, "scan": cmd_scan, "dump": cmd_dump,
-    "history": cmd_history, "favorites": cmd_favorites, "config": cmd_config, "paths": cmd_paths,
+    "history": cmd_history, "favorites": cmd_favorites, "stem": cmd_stem, "config": cmd_config, "paths": cmd_paths,
     "doctor": cmd_doctor, "selftest": cmd_selftest, "update": cmd_update, "version": cmd_version,
     "completion": cmd_completion, "shell": cmd_shell, "show": cmd_show, "popup": cmd_popup,
     "watch": cmd_watch, "shortcut": lambda c, a: cmd_shortcut(c, a),

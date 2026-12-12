@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor, QFont
+from PySide6.QtGui import QColor, QFont, QKeySequence
 from PySide6.QtWidgets import (
     QCheckBox,
     QColorDialog,
@@ -38,7 +38,6 @@ from PySide6.QtWidgets import (
 )
 
 from ..core.i18n import t
-from ..core.shortcuts import SHORTCUTS
 from ..storage.settings import SCHEMA, SECTIONS, Preferences, Setting
 
 FONT_KEYS = {"appearance.ui_font_family", "article.font_family"}
@@ -74,7 +73,45 @@ class _ColorButton(QPushButton):
 
 # settings without their own row (``dictionaries.flat_folders`` is the
 # "subfolders" box of the folder list)
-HIDDEN_KEYS = {"dictionaries.flat_folders"}
+HIDDEN_KEYS = {"dictionaries.flat_folders", "hotkeys.app_shortcuts"}
+# list settings that are folders (the others are edited as text, one item a line)
+FOLDER_LISTS = {"morphology.folders", "sources.sound_dirs"}
+# examples shown in the empty text lists
+LIST_EXAMPLES = {
+    "sources.wikipedia": "en\ntr\nVikisözlük | https://tr.wiktionary.org/w",
+    "sources.websites": "Google | https://www.google.com/search?q=%GDWORD%",
+    "sources.dict_servers": "dict://dict.org",
+    "sources.programs": "Espeak | espeak -q %GDWORD%",
+    "sources.lingualibre": "eng\ntur",
+    "sources.forvo_langs": "en\ntr",
+    "morphology.transliteration": "ru\nel",
+    "morphology.disabled": "en_GB",
+}
+
+
+class _LineList(QWidget):
+    """A list setting as text, one item a line (0.3.6: sources)."""
+
+    changed = Signal()
+
+    def __init__(self, items: list[str]):
+        super().__init__()
+        from PySide6.QtWidgets import QPlainTextEdit
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.edit = QPlainTextEdit("\n".join(items))
+        self.edit.setFixedHeight(76)
+        self.edit.textChanged.connect(self.changed.emit)
+        lay.addWidget(self.edit)
+
+    def value(self) -> list[str]:
+        return [x.strip() for x in self.edit.toPlainText().splitlines() if x.strip()]
+
+    def set_value(self, items: list[str]) -> None:
+        self.edit.blockSignals(True)
+        self.edit.setPlainText("\n".join(items))
+        self.edit.blockSignals(False)
 
 
 class _FolderList(QWidget):
@@ -158,7 +195,7 @@ class _SettingsEditing:
             form.addRow(label, row)
             if s.key == "audio.player":
                 form.addRow("", self._player_install(editor))
-            if s.help and s.kind != "list":
+            if s.help and (s.kind != "list" or s.key != "dictionaries.folders"):
                 hint = QLabel(t(s.help))
                 hint.setObjectName("hint")
                 hint.setWordWrap(True)
@@ -238,6 +275,10 @@ class _SettingsEditing:
             w.changed.connect(lambda f=w: set_folder_sources(self.draft, f.value()))
             w.rescan_requested.connect(lambda f=w: (set_folder_sources(self.draft, f.value()),
                                                     self.action_requested.emit("rescan")))
+        elif s.kind == "list" and s.key not in FOLDER_LISTS and not s.key.endswith("folders"):
+            w = _LineList(list(v))
+            w.edit.setPlaceholderText(LIST_EXAMPLES.get(s.key, ""))
+            w.changed.connect(lambda k=s.key, f=w: self._set(k, f.value()))
         elif s.kind == "list":
             w = _FolderList(list(v))
             w.changed.connect(lambda k=s.key, f=w: self._set(k, f.value()))
@@ -275,7 +316,7 @@ class _SettingsEditing:
             editor.setCurrentIndex(max(0, editor.findData(v)))
         elif isinstance(editor, _ColorButton):
             editor.set_value(v)
-        elif isinstance(editor, _FolderList):
+        elif isinstance(editor, (_FolderList, _LineList)):
             editor.set_value(list(v))
         elif key == "dictionaries.folders":
             from ..core.query_manager import folder_sources
@@ -291,6 +332,17 @@ class _SettingsEditing:
 
     def _reset_key(self, key: str) -> None:
         self.draft.reset(key)
+        if key not in self.editors:
+            if key == "hotkeys.app_shortcuts" and hasattr(self, "_sc_edits"):
+                from ..core import shortcuts as sc
+
+                self._sc_keys = sc.effective([])
+                for ident, ed in self._sc_edits.items():
+                    ed.blockSignals(True)
+                    ed.setKeySequence(QKeySequence(self._sc_keys[ident]))
+                    ed.blockSignals(False)
+                self._sc_check()
+            return
         if key == "dictionaries.folders":
             self.draft.reset("dictionaries.flat_folders")
         self._load_editor(key)
@@ -328,8 +380,8 @@ class PreferencesDialog(_SettingsEditing, QDialog):
         root.addWidget(split, 1)
 
         for sec_id, title in SECTIONS:
-            if sec_id in PAGES_IN_DICTIONARIES_WINDOW:
-                continue  # edited in Sözlükler → Ayarlar
+            if sec_id in PAGES_IN_DICTIONARIES_WINDOW or sec_id == "hotkeys":
+                continue  # edited in Sözlükler → Ayarlar / on the Kısayollar page
             settings = [s for s in SCHEMA if s.key.split(".")[0] == sec_id]
             self._add_page(title, settings)
         self._add_shortcuts_page()
@@ -402,6 +454,8 @@ class PreferencesDialog(_SettingsEditing, QDialog):
         for page_index, keys in enumerate(self.page_keys):
             any_visible = False
             for k in keys:
+                if k not in self.editors:
+                    continue
                 editor, row = self.editors[k]
                 setting = next(s for s in SCHEMA if s.key == k)
                 hay = f"{setting.label} {setting.help} {t(setting.label)} {t(setting.help)} {k}".lower()
@@ -419,20 +473,98 @@ class PreferencesDialog(_SettingsEditing, QDialog):
             self.nav.setCurrentRow(first_visible)
 
     def _add_shortcuts_page(self) -> None:
+        """Global hotkeys and Ctrl+C+C on top, then every shortcut of the
+        window, each changeable (0.3.6): click a box and press the keys."""
+        from PySide6.QtWidgets import QKeySequenceEdit
+
+        from ..core import shortcuts as sc
+
         page, lay = self._page_container(t("Kısayollar"))
-        table = QTableWidget(len(SHORTCUTS), 2)
-        table.setHorizontalHeaderLabels([t("Kısayol"), t("İşlem")])
+        sub = QLabel(t("Genel kısayollar"))
+        sub.setObjectName("section_title")
+        lay.addWidget(sub)
+        form, keys = self._build_form([s for s in SCHEMA if s.key.split(".")[0] == "hotkeys"])
+        lay.addLayout(form)
+        sub2 = QLabel(t("Pencere kısayolları"))
+        sub2.setObjectName("section_title")
+        lay.addWidget(sub2)
+        hint = QLabel(t("Kısayola tıklayıp yeni tuşlara basın (Esc vazgeçer); ↺ varsayılana döndürür, ✕ kapatır."))
+        hint.setObjectName("hint")
+        hint.setWordWrap(True)
+        lay.addWidget(hint)
+        self._sc_keys = sc.effective(self.draft["hotkeys.app_shortcuts"])
+        self._sc_edits: dict[str, QKeySequenceEdit] = {}
+        table = QTableWidget(len(sc.ACTIONS), 3)
+        table.setHorizontalHeaderLabels([t("İşlem"), t("Kısayol"), ""])
         table.verticalHeader().setVisible(False)
         table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        for i, (keys, desc) in enumerate(SHORTCUTS):
-            table.setItem(i, 0, QTableWidgetItem(keys))
-            table.setItem(i, 1, QTableWidgetItem(t(desc)))
-        table.resizeColumnsToContents()
-        table.horizontalHeader().setStretchLastSection(True)
+        table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
+        for i, (ident, default, desc) in enumerate(sc.ACTIONS):
+            item = QTableWidgetItem(t(desc))
+            item.setToolTip(t("Varsayılan:") + f" {default}")
+            table.setItem(i, 0, item)
+            ed = QKeySequenceEdit(QKeySequence(self._sc_keys[ident]))
+            ed.setMaximumSequenceLength(1) if hasattr(ed, "setMaximumSequenceLength") else None
+            ed.keySequenceChanged.connect(lambda seq, k=ident: self._sc_changed(k, seq.toString()))
+            table.setCellWidget(i, 1, ed)
+            self._sc_edits[ident] = ed
+            btns = QWidget()
+            bl = QHBoxLayout(btns)
+            bl.setContentsMargins(0, 0, 0, 0)
+            r = QToolButton()
+            r.setText("↺")
+            r.setToolTip(t("Varsayılan:") + f" {default}")
+            r.clicked.connect(lambda _=False, k=ident, d=default: self._sc_set_edit(k, d))
+            x = QToolButton()
+            x.setText("✕")
+            x.setToolTip(t("Kapat"))
+            x.clicked.connect(lambda _=False, k=ident: self._sc_set_edit(k, ""))
+            bl.addWidget(r)
+            bl.addWidget(x)
+            table.setCellWidget(i, 2, btns)
+        from PySide6.QtWidgets import QHeaderView
+
+        hh = table.horizontalHeader()
+        hh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        hh.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
+        hh.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        table.setColumnWidth(1, 210)
+        table.resizeRowsToContents()
+        # the whole table on the page: one scroll bar (the page's), not two
+        table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        table.setFixedHeight(table.verticalHeader().length() + hh.height() + 4)
         lay.addWidget(table)
-        self.page_keys.append([])
+        self._sc_warn = QLabel("")
+        self._sc_warn.setObjectName("hint")
+        self._sc_warn.setWordWrap(True)
+        lay.addWidget(self._sc_warn)
+        fixed = QLabel("  ·  ".join(f"<b>{k}</b> {t(d)}" for k, d in sc.FIXED))
+        fixed.setWordWrap(True)
+        lay.addWidget(fixed)
+        lay.addStretch(1)
+        self.page_keys.append(keys + ["hotkeys.app_shortcuts"])
         self.stack.addWidget(page)
         QListWidgetItem(t("Kısayollar"), self.nav)
+        self._sc_check()
+
+    def _sc_set_edit(self, ident: str, keys: str) -> None:
+        self._sc_edits[ident].setKeySequence(QKeySequence(keys))
+        self._sc_changed(ident, keys)
+
+    def _sc_changed(self, ident: str, keys: str) -> None:
+        from ..core import shortcuts as sc
+
+        self._sc_keys[ident] = keys
+        self.draft.set("hotkeys.app_shortcuts", sc.to_lines(self._sc_keys))
+        self._sc_check()
+
+    def _sc_check(self) -> None:
+        from ..core import shortcuts as sc
+
+        clash = sc.conflicts(self._sc_keys)
+        names = {i: d for i, _k, d in sc.ACTIONS}
+        self._sc_warn.setText("" if not clash else t("Aynı kısayol birden çok işlemde:") + " " + "; ".join(
+            f"{k}: " + ", ".join(t(names[i]) for i in ids) for k, ids in clash.items()))
 
     def _add_advanced_page(self) -> None:
         from ..app import user_data_dir

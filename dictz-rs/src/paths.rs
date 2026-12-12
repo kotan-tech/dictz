@@ -58,3 +58,16 @@ pub fn user_data_dir() -> PathBuf {
         base.join(APP_NAME)
     }
 }
+
+/// `~/x` → the home folder's `x` (like Python's `Path.expanduser`).
+pub fn expand_user(p: &str) -> PathBuf {
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
+    match (p.strip_prefix("~"), home) {
+        (Some(rest), Some(h))
+            if rest.is_empty() || rest.starts_with('/') || rest.starts_with('\\') =>
+        {
+            PathBuf::from(h).join(rest.trim_start_matches(['/', '\\']))
+        }
+        _ => PathBuf::from(p),
+    }
+}

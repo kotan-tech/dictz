@@ -6,7 +6,7 @@ use eframe::egui::{self, Color32, RichText};
 use serde_json::Value;
 
 use crate::settings::{Kind, Preferences, Setting, SCHEMA, SECTIONS};
-use crate::shortcuts::SHORTCUTS;
+use crate::shortcuts;
 
 /// Buttons on the "Gelişmiş" page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,11 +61,16 @@ pub struct PrefsWindow {
     page: usize,
     filter: String,
     pending: Vec<Event>,
+    /// The shortcut whose keys are being recorded (0.3.6).
+    capture: Option<String>,
 }
 
 /// Settings without their own row: `dictionaries.flat_folders` is the
 /// "subfolders" box of the dictionary folder list.
-pub const HIDDEN_KEYS: &[&str] = &["dictionaries.flat_folders"];
+pub const HIDDEN_KEYS: &[&str] = &["dictionaries.flat_folders", "hotkeys.app_shortcuts"];
+
+/// List settings that are folders (the others are text, one item a line).
+const FOLDER_LISTS: &[&str] = &["morphology.folders", "sources.sound_dirs"];
 
 const PAGE_SHORTCUTS: &str = "Kısayollar";
 const PAGE_ADVANCED: &str = "Gelişmiş";
@@ -100,14 +105,15 @@ impl PrefsWindow {
             page: 0,
             filter: String::new(),
             pending: Vec::new(),
+            capture: None,
         }
     }
 
     fn pages() -> Vec<(&'static str, Page)> {
         let mut v = Vec::new();
         for (i, (sec, title)) in SECTIONS.iter().enumerate() {
-            if PAGES_IN_DICTIONARIES_WINDOW.contains(sec) {
-                continue; // edited in Sözlükler → Ayarlar
+            if PAGES_IN_DICTIONARIES_WINDOW.contains(sec) || *sec == "hotkeys" {
+                continue; // edited in Sözlükler → Ayarlar / on the Kısayollar page
             }
             v.push((*title, Page::Section(i)));
         }
@@ -122,7 +128,10 @@ impl PrefsWindow {
         // never wider than the window it opens in (0.2.5: on a 1200 px window
         // the buttons on the right were cut off); Esc = Cancel
         let room = (ctx.screen_rect().width() - 24.0).max(320.0);
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && !ctx.wants_keyboard_input() {
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape))
+            && !ctx.wants_keyboard_input()
+            && self.capture.is_none()
+        {
             events.push(Event::Cancel);
         }
         egui::Window::new(tr("Tercihler"))
@@ -207,18 +216,7 @@ impl PrefsWindow {
         let pages = Self::pages();
         let (_, page) = pages[self.page.min(pages.len() - 1)];
         if page == Page::Shortcuts {
-            ui.heading(tr(PAGE_SHORTCUTS));
-            ui.add_space(6.0);
-            egui::Grid::new("shortcuts")
-                .striped(true)
-                .spacing([24.0, 6.0])
-                .show(ui, |ui| {
-                    for (k, d) in SHORTCUTS {
-                        ui.monospace(*k);
-                        ui.label(tr(d));
-                        ui.end_row();
-                    }
-                });
+            self.shortcuts_page(ui);
             return;
         }
         if page == Page::Advanced {
@@ -352,6 +350,11 @@ impl PrefsWindow {
         }) {
             let _ = self.draft.reset(Some(s.key));
         }
+    }
+
+    /// True while a shortcut's new keys are being recorded.
+    pub fn capturing(&self) -> bool {
+        self.capture.is_some()
     }
 
     /// Events asked by an embedded editor (e.g. "Şimdi tara").
@@ -554,14 +557,25 @@ impl PrefsWindow {
                         items.remove(i);
                         changed = true;
                     }
+                    let folders = FOLDER_LISTS.contains(&s.key) || s.key.ends_with("folders");
                     if items.is_empty() {
-                        ui.weak(tr("(klasör yok)"));
+                        ui.weak(if folders {
+                            tr("(klasör yok)")
+                        } else {
+                            tr("boş")
+                        });
+                    }
+                    if !s.help.is_empty() {
+                        ui.allocate_ui(egui::vec2(HELP_WIDTH, 0.0), |ui| {
+                            ui.add(egui::Label::new(RichText::new(tr(s.help)).weak()).wrap());
+                        });
                     }
                     ui.horizontal(|ui| {
-                        if ui
-                            .button(tr("Klasör ekle…"))
-                            .on_hover_text(tr(s.help))
-                            .clicked()
+                        if folders
+                            && ui
+                                .button(tr("Klasör ekle…"))
+                                .on_hover_text(tr(s.help))
+                                .clicked()
                         {
                             if let Some(p) = rfd::FileDialog::new()
                                 .set_title(tr("Sözlük klasörü"))
@@ -589,6 +603,130 @@ impl PrefsWindow {
 }
 
 impl PrefsWindow {
+    /// Global hotkeys and Ctrl+C+C, then every window shortcut, each
+    /// changeable (0.3.6): click the keys, press the new ones.
+    fn shortcuts_page(&mut self, ui: &mut egui::Ui) {
+        ui.heading(tr(PAGE_SHORTCUTS));
+        ui.add_space(6.0);
+        ui.label(RichText::new(tr("Genel kısayollar")).strong());
+        let items: Vec<&Setting> = SCHEMA
+            .iter()
+            .filter(|s| s.key.starts_with("hotkeys.") && !HIDDEN_KEYS.contains(&s.key))
+            .collect();
+        self.grid(ui, "hotkeys", &items);
+        ui.add_space(12.0);
+        ui.label(RichText::new(tr("Pencere kısayolları")).strong());
+        ui.weak(tr("Kısayola tıklayıp yeni tuşlara basın (Esc vazgeçer); ↺ varsayılana döndürür, ✕ kapatır."));
+        ui.add_space(4.0);
+        let mut keys = shortcuts::effective(&self.draft.list("hotkeys.app_shortcuts"));
+        // the keys pressed while recording
+        if let Some(id) = self.capture.clone() {
+            let got = ui.ctx().input(|i| {
+                i.events.iter().find_map(|e| match e {
+                    egui::Event::Key {
+                        key,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } => Some((*key, *modifiers)),
+                    _ => None,
+                })
+            });
+            if let Some((key, mods)) = got {
+                if key == egui::Key::Escape && !mods.any() {
+                    self.capture = None;
+                } else if let Some(slot) = keys.iter_mut().find(|(i, _)| *i == id) {
+                    slot.1 = super::keys::text_of(mods, key);
+                    self.capture = None;
+                    let lines = shortcuts::to_lines(&keys);
+                    self.set(
+                        "hotkeys.app_shortcuts",
+                        Value::Array(lines.into_iter().map(Value::from).collect()),
+                    );
+                }
+            }
+        }
+        let mut change: Option<(String, String)> = None;
+        egui::Grid::new("shortcut-editor")
+            .num_columns(4)
+            .striped(true)
+            .spacing([14.0, 6.0])
+            .show(ui, |ui| {
+                for ((id, k), (_, default, desc)) in keys.iter().zip(shortcuts::ACTIONS) {
+                    ui.label(tr(desc));
+                    let recording = self.capture.as_deref() == Some(id.as_str());
+                    let text = if recording {
+                        tr("tuşlara basın…")
+                    } else if k.is_empty() {
+                        "—".to_string()
+                    } else {
+                        k.clone()
+                    };
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new(text).monospace())
+                                .min_size(egui::vec2(150.0, 0.0)),
+                        )
+                        .on_hover_text(format!("{} {default}", tr("Varsayılan:")))
+                        .clicked()
+                    {
+                        self.capture = Some(id.clone());
+                    }
+                    if ui
+                        .add_enabled(k != default, egui::Button::new("↺").small())
+                        .on_hover_text(tr("Varsayılana döndür"))
+                        .clicked()
+                    {
+                        change = Some((id.clone(), default.to_string()));
+                    }
+                    if ui
+                        .add_enabled(!k.is_empty(), egui::Button::new("✕").small())
+                        .on_hover_text(tr("Kapat"))
+                        .clicked()
+                    {
+                        change = Some((id.clone(), String::new()));
+                    }
+                    ui.end_row();
+                }
+            });
+        if let Some((id, v)) = change {
+            if let Some(slot) = keys.iter_mut().find(|(i, _)| *i == id) {
+                slot.1 = v;
+            }
+            let lines = shortcuts::to_lines(&keys);
+            self.set(
+                "hotkeys.app_shortcuts",
+                Value::Array(lines.into_iter().map(Value::from).collect()),
+            );
+        }
+        let clash = shortcuts::conflicts(&keys);
+        if !clash.is_empty() {
+            let names = |ids: &[String]| {
+                ids.iter()
+                    .filter_map(|i| shortcuts::ACTIONS.iter().find(|a| a.0 == i))
+                    .map(|a| tr(a.2))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            let text = clash
+                .iter()
+                .map(|(k, ids)| format!("{k}: {}", names(ids)))
+                .collect::<Vec<_>>()
+                .join("; ");
+            ui.colored_label(
+                Color32::from_rgb(0xd9, 0x77, 0x06),
+                format!("{} {text}", tr("Aynı kısayol birden çok işlemde:")),
+            );
+        }
+        ui.add_space(6.0);
+        for (k, d) in shortcuts::FIXED {
+            ui.horizontal(|ui| {
+                ui.monospace(*k);
+                ui.weak(tr(d));
+            });
+        }
+    }
+
     /// The dictionary folders, each with its own "subfolders" box (like
     /// GoldenDict's Sources → Files).
     pub fn folder_sources(&mut self, ui: &mut egui::Ui) {

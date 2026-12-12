@@ -19,7 +19,7 @@
 //! Library-only use (no GUI dependencies):
 //!
 //! ```toml
-//! dictz = { version = "0.3.5", default-features = false }
+//! dictz = { version = "0.3.6", default-features = false }
 //! ```
 //!
 //! ```no_run
@@ -37,6 +37,8 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+#[cfg(feature = "center")]
+pub mod anki;
 pub mod articles;
 #[cfg(feature = "audio")]
 pub mod audiodecode;
@@ -54,6 +56,8 @@ pub mod dictident;
 pub mod dsl;
 #[cfg(feature = "cli")]
 pub mod entry;
+#[cfg(feature = "center")]
+pub mod exchange;
 pub mod fuzzy;
 pub mod history;
 pub mod hotkeys;
@@ -66,6 +70,7 @@ pub mod loading;
 pub mod matching;
 pub mod mdict;
 pub mod media;
+pub mod morph;
 pub mod paths;
 pub mod pretty;
 pub mod query;
@@ -76,11 +81,14 @@ pub mod selftest;
 pub mod settings;
 pub mod shortcuts;
 pub mod simple;
+#[cfg(feature = "center")]
+pub mod sources;
 pub mod stardict;
 pub mod suggest;
 pub mod text;
 #[cfg(any(feature = "center", feature = "update"))]
 pub mod tls;
+pub mod translit;
 #[cfg(feature = "update")]
 pub mod updater;
 mod wordtable;

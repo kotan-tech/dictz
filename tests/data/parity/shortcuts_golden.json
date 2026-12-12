@@ -1,0 +1,369 @@
+{
+ "actions": [
+  [
+   "focus_search",
+   "Ctrl+F",
+   "Arama kutusuna odaklan"
+  ],
+  [
+   "search_new_tab",
+   "Ctrl+Return",
+   "Yeni sekmede ara"
+  ],
+  [
+   "new_tab",
+   "Ctrl+T",
+   "Yeni sekme"
+  ],
+  [
+   "close_tab",
+   "Ctrl+W",
+   "Sekmeyi kapat"
+  ],
+  [
+   "next_tab",
+   "Ctrl+Tab",
+   "Sonraki sekme"
+  ],
+  [
+   "prev_tab",
+   "Ctrl+Shift+Tab",
+   "Önceki sekme"
+  ],
+  [
+   "back",
+   "Alt+Left",
+   "Geri"
+  ],
+  [
+   "forward",
+   "Alt+Right",
+   "İleri"
+  ],
+  [
+   "play_sound",
+   "Alt+S",
+   "Sesi çal"
+  ],
+  [
+   "random",
+   "Ctrl+R",
+   "Rastgele kelime"
+  ],
+  [
+   "favorite",
+   "Ctrl+D",
+   "Favorilere ekle / çıkar"
+  ],
+  [
+   "anki",
+   "Ctrl+Shift+N",
+   "Anki'ye kart olarak gönder"
+  ],
+  [
+   "copy_word",
+   "Ctrl+Shift+C",
+   "Kelimeyi kopyala"
+  ],
+  [
+   "copy_article",
+   "Ctrl+Shift+A",
+   "Makaleyi metin olarak kopyala"
+  ],
+  [
+   "save_article",
+   "Ctrl+S",
+   "Makaleyi HTML olarak kaydet"
+  ],
+  [
+   "print",
+   "Ctrl+P",
+   "Makaleyi yazdır"
+  ],
+  [
+   "find",
+   "Ctrl+Shift+F",
+   "Sayfada bul"
+  ],
+  [
+   "find_next",
+   "F3",
+   "Sonraki eşleşme"
+  ],
+  [
+   "find_prev",
+   "Shift+F3",
+   "Önceki eşleşme"
+  ],
+  [
+   "zoom_in",
+   "Ctrl+=",
+   "Büyüt"
+  ],
+  [
+   "zoom_out",
+   "Ctrl+-",
+   "Küçült"
+  ],
+  [
+   "zoom_reset",
+   "Ctrl+0",
+   "Yakınlaştırmayı sıfırla"
+  ],
+  [
+   "sidebar",
+   "Ctrl+B",
+   "Yan paneli göster/gizle"
+  ],
+  [
+   "fullscreen",
+   "F11",
+   "Tam ekran"
+  ],
+  [
+   "add_dictionary",
+   "Ctrl+O",
+   "Sözlük ekle"
+  ],
+  [
+   "add_folder",
+   "Ctrl+Shift+O",
+   "Klasör ekle"
+  ],
+  [
+   "add_link",
+   "Ctrl+Shift+L",
+   "Bağlantıdan sözlük ekle…"
+  ],
+  [
+   "dictionaries",
+   "Ctrl+M",
+   "Sözlük yöneticisi"
+  ],
+  [
+   "catalog",
+   "Ctrl+Shift+M",
+   "Sözlük indir (katalog)…"
+  ],
+  [
+   "preferences",
+   "Ctrl+,",
+   "Tercihler"
+  ],
+  [
+   "help",
+   "F1",
+   "Kısayollar"
+  ],
+  [
+   "quit",
+   "Ctrl+Q",
+   "Çıkış"
+  ]
+ ],
+ "fixed": [
+  [
+   "Enter",
+   "Ara (sonuç yoksa “Bunu mu demek istediniz?”)"
+  ],
+  [
+   "Ctrl+C+C",
+   "Başka bir programda seçili kelimeyi ara"
+  ]
+ ],
+ "lines": [
+  "anki=Ctrl+K",
+  "print=",
+  "bogus=X",
+  "no equals",
+  "favorite = Ctrl+K "
+ ],
+ "overrides": {
+  "anki": "Ctrl+K",
+  "print": "",
+  "favorite": "Ctrl+K"
+ },
+ "effective": {
+  "focus_search": "Ctrl+F",
+  "search_new_tab": "Ctrl+Return",
+  "new_tab": "Ctrl+T",
+  "close_tab": "Ctrl+W",
+  "next_tab": "Ctrl+Tab",
+  "prev_tab": "Ctrl+Shift+Tab",
+  "back": "Alt+Left",
+  "forward": "Alt+Right",
+  "play_sound": "Alt+S",
+  "random": "Ctrl+R",
+  "favorite": "Ctrl+K",
+  "anki": "Ctrl+K",
+  "copy_word": "Ctrl+Shift+C",
+  "copy_article": "Ctrl+Shift+A",
+  "save_article": "Ctrl+S",
+  "print": "",
+  "find": "Ctrl+Shift+F",
+  "find_next": "F3",
+  "find_prev": "Shift+F3",
+  "zoom_in": "Ctrl+=",
+  "zoom_out": "Ctrl+-",
+  "zoom_reset": "Ctrl+0",
+  "sidebar": "Ctrl+B",
+  "fullscreen": "F11",
+  "add_dictionary": "Ctrl+O",
+  "add_folder": "Ctrl+Shift+O",
+  "add_link": "Ctrl+Shift+L",
+  "dictionaries": "Ctrl+M",
+  "catalog": "Ctrl+Shift+M",
+  "preferences": "Ctrl+,",
+  "help": "F1",
+  "quit": "Ctrl+Q"
+ },
+ "to_lines": [
+  "favorite=Ctrl+K",
+  "anki=Ctrl+K",
+  "print="
+ ],
+ "conflicts": {
+  "ctrl+k": [
+   "favorite",
+   "anki"
+  ]
+ },
+ "rows": [
+  [
+   "Enter",
+   "Ara (sonuç yoksa “Bunu mu demek istediniz?”)"
+  ],
+  [
+   "Ctrl+F",
+   "Arama kutusuna odaklan"
+  ],
+  [
+   "Ctrl+Return",
+   "Yeni sekmede ara"
+  ],
+  [
+   "Ctrl+T",
+   "Yeni sekme"
+  ],
+  [
+   "Ctrl+W",
+   "Sekmeyi kapat"
+  ],
+  [
+   "Ctrl+Tab",
+   "Sonraki sekme"
+  ],
+  [
+   "Ctrl+Shift+Tab",
+   "Önceki sekme"
+  ],
+  [
+   "Alt+Left",
+   "Geri"
+  ],
+  [
+   "Alt+Right",
+   "İleri"
+  ],
+  [
+   "Alt+S",
+   "Sesi çal"
+  ],
+  [
+   "Ctrl+R",
+   "Rastgele kelime"
+  ],
+  [
+   "Ctrl+K",
+   "Favorilere ekle / çıkar"
+  ],
+  [
+   "Ctrl+K",
+   "Anki'ye kart olarak gönder"
+  ],
+  [
+   "Ctrl+Shift+C",
+   "Kelimeyi kopyala"
+  ],
+  [
+   "Ctrl+Shift+A",
+   "Makaleyi metin olarak kopyala"
+  ],
+  [
+   "Ctrl+S",
+   "Makaleyi HTML olarak kaydet"
+  ],
+  [
+   "—",
+   "Makaleyi yazdır"
+  ],
+  [
+   "Ctrl+Shift+F",
+   "Sayfada bul"
+  ],
+  [
+   "F3",
+   "Sonraki eşleşme"
+  ],
+  [
+   "Shift+F3",
+   "Önceki eşleşme"
+  ],
+  [
+   "Ctrl+=",
+   "Büyüt"
+  ],
+  [
+   "Ctrl+-",
+   "Küçült"
+  ],
+  [
+   "Ctrl+0",
+   "Yakınlaştırmayı sıfırla"
+  ],
+  [
+   "Ctrl+B",
+   "Yan paneli göster/gizle"
+  ],
+  [
+   "F11",
+   "Tam ekran"
+  ],
+  [
+   "Ctrl+O",
+   "Sözlük ekle"
+  ],
+  [
+   "Ctrl+Shift+O",
+   "Klasör ekle"
+  ],
+  [
+   "Ctrl+Shift+L",
+   "Bağlantıdan sözlük ekle…"
+  ],
+  [
+   "Ctrl+M",
+   "Sözlük yöneticisi"
+  ],
+  [
+   "Ctrl+Shift+M",
+   "Sözlük indir (katalog)…"
+  ],
+  [
+   "Ctrl+,",
+   "Tercihler"
+  ],
+  [
+   "F1",
+   "Kısayollar"
+  ],
+  [
+   "Ctrl+Q",
+   "Çıkış"
+  ],
+  [
+   "Ctrl+C+C",
+   "Başka bir programda seçili kelimeyi ara"
+  ]
+ ]
+}

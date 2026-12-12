@@ -157,6 +157,96 @@ impl HistoryStore {
         let rows = st.query_map(params![limit as i64], |r| r.get(0))?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
+
+    // ------------------------------------------------ export / import (0.3.6)
+
+    /// (word, last time, count) per word, the last looked-up first.
+    pub fn history_items(&self, limit: usize) -> Result<Vec<(String, f64, i64)>, DictzError> {
+        let mut st = self.conn.prepare(
+            "SELECT word, MAX(looked_up) AS t, COUNT(*) AS n FROM history GROUP BY word \
+             ORDER BY t DESC LIMIT ?1",
+        )?;
+        let rows = st.query_map(params![limit as i64], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    /// (word, added, note) per favourite, the newest first.
+    pub fn favorite_items(&self, limit: usize) -> Result<Vec<(String, f64, String)>, DictzError> {
+        let mut st = self.conn.prepare(
+            "SELECT word, added_at, COALESCE(note, '') FROM favorites ORDER BY added_at DESC LIMIT ?1",
+        )?;
+        let rows = st.query_map(params![limit as i64], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    /// Add the words (word, time, count) not in the history yet; how many.
+    pub fn import_history(&self, records: &[(String, f64, i64)]) -> Result<usize, DictzError> {
+        let mut have: std::collections::HashSet<String> = self
+            .history_items(usize::MAX >> 1)?
+            .into_iter()
+            .map(|r| r.0)
+            .collect();
+        let t0 = now();
+        let tx = self.conn.unchecked_transaction()?;
+        let mut added = 0;
+        for (w, t, n) in records.iter().rev() {
+            if have.contains(w) {
+                continue;
+            }
+            let t = if *t != 0.0 { *t } else { t0 };
+            for _ in 0..(*n).max(1) {
+                tx.execute(
+                    "INSERT INTO history (word, dictionary, looked_up) VALUES (?1, '', ?2)",
+                    params![w, t],
+                )?;
+            }
+            have.insert(w.clone());
+            added += 1;
+        }
+        tx.commit()?;
+        Ok(added)
+    }
+
+    /// Add the favourites (word, time, note) not there yet; a note fills an
+    /// empty one. How many were added.
+    pub fn import_favorites(&self, records: &[(String, f64, String)]) -> Result<usize, DictzError> {
+        let t0 = now();
+        let tx = self.conn.unchecked_transaction()?;
+        let mut added = 0;
+        for (w, t, note) in records.iter().rev() {
+            let t = if *t != 0.0 { *t } else { t0 };
+            let n = tx.execute(
+                "INSERT OR IGNORE INTO favorites (word, note, added_at) VALUES (?1, ?2, ?3)",
+                params![w, note, t],
+            )?;
+            if n > 0 {
+                added += 1;
+            } else if !note.is_empty() {
+                tx.execute(
+                    "UPDATE favorites SET note = ?1 WHERE word = ?2 AND note = ''",
+                    params![note, w],
+                )?;
+            }
+        }
+        tx.commit()?;
+        Ok(added)
+    }
+
+    /// A favourite's note ("" = none).
+    pub fn get_note(&self, word: &str) -> Result<String, DictzError> {
+        let mut st = self
+            .conn
+            .prepare("SELECT COALESCE(note, '') FROM favorites WHERE word = ?1")?;
+        let mut rows = st.query(params![word])?;
+        Ok(match rows.next()? {
+            Some(r) => r.get(0)?,
+            None => String::new(),
+        })
+    }
 }
 
 #[cfg(test)]

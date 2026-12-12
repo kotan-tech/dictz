@@ -1,0 +1,10 @@
+SET UTF-8
+FLAG long
+
+SFX Aa Y 2
+SFX Aa 0 ler .
+SFX Aa 0 lar .
+
+SFX Bb Y 2
+SFX Bb 0 i/Aa .
+SFX Bb 0 de .

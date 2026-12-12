@@ -244,13 +244,13 @@ fn shortcuts_match_python_edition() {
         &std::fs::read_to_string(parity_dir().join("shortcuts.json")).unwrap(),
     )
     .unwrap();
-    let theirs: Vec<(&str, &str)> = want
+    let theirs: Vec<(String, String)> = want
         .as_array()
         .unwrap()
         .iter()
-        .map(|c| (c[0].as_str().unwrap(), c[1].as_str().unwrap()))
+        .map(|c| (c[0].as_str().unwrap().into(), c[1].as_str().unwrap().into()))
         .collect();
-    assert_eq!(theirs, dictz::shortcuts::SHORTCUTS.to_vec());
+    assert_eq!(theirs, dictz::shortcuts::shortcuts());
 }
 
 #[test]
@@ -694,4 +694,287 @@ fn mdict_like_python() {
             .collect();
         assert_eq!(&got, hex.as_str().unwrap(), "{name}");
     }
+}
+
+// ------------------------------------------------------------------ 0.3.6
+
+fn golden(name: &str) -> Value {
+    serde_json::from_str(&std::fs::read_to_string(parity_dir().join(name)).unwrap()).unwrap()
+}
+
+fn strs(v: &Value) -> Vec<String> {
+    v.as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x.as_str().unwrap().to_string())
+        .collect()
+}
+
+#[test]
+fn morphology_matches_python_edition() {
+    let g = golden("morph_golden.json");
+    for case in g["builtin"].as_array().unwrap() {
+        let w = case[0].as_str().unwrap();
+        assert_eq!(dictz::morph::builtin_candidates(w), strs(&case[1]), "{w}");
+    }
+    for (name, cases) in g["hunspell"].as_object().unwrap() {
+        let h =
+            dictz::morph::Hunspell::new(&parity_dir().join("hunspell").join(format!("{name}.aff")));
+        for case in cases.as_array().unwrap() {
+            let w = case[0].as_str().unwrap();
+            assert_eq!(h.stems(w), strs(&case[1]), "{name} {w}");
+        }
+    }
+}
+
+#[test]
+fn transliteration_matches_python_edition() {
+    let g = golden("translit_golden.json");
+    for c in g["cases"].as_array().unwrap() {
+        let (w, code) = (c[0].as_str().unwrap(), c[1].as_str().unwrap());
+        assert_eq!(
+            dictz::translit::transliterate(w, code),
+            c[2].as_str().unwrap(),
+            "{w} {code}"
+        );
+    }
+    let codes: Vec<String> = ["ru", "el", "de", "ja-hira"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    for c in g["alternatives"].as_array().unwrap() {
+        let w = c[0].as_str().unwrap();
+        assert_eq!(dictz::translit::alternatives(w, &codes), strs(&c[1]), "{w}");
+    }
+}
+
+fn record(v: &Value) -> dictz::exchange::Record {
+    dictz::exchange::Record {
+        word: v["word"].as_str().unwrap().to_string(),
+        time: v["time"].as_f64().unwrap_or(0.0),
+        count: v.get("count").and_then(|c| c.as_i64()),
+        note: v.get("note").and_then(|n| n.as_str()).map(String::from),
+        definition: v
+            .get("definition")
+            .and_then(|n| n.as_str())
+            .map(String::from),
+    }
+}
+
+#[test]
+fn export_import_matches_python_edition() {
+    use dictz::exchange::{export, format_of, parse};
+    let g = golden("exchange_golden.json");
+    for e in g["exports"].as_array().unwrap() {
+        let (kind, fmt) = (e[0].as_str().unwrap(), e[1].as_str().unwrap());
+        let recs: Vec<_> = g[kind].as_array().unwrap().iter().map(record).collect();
+        assert_eq!(
+            export(kind, &recs, fmt),
+            e[2].as_str().unwrap(),
+            "{kind} {fmt}"
+        );
+        let back: Vec<_> = e[3].as_array().unwrap().iter().map(record).collect();
+        assert_eq!(
+            parse(e[2].as_str().unwrap(), fmt),
+            back,
+            "{kind} {fmt} parse"
+        );
+    }
+    for e in g["inputs"].as_array().unwrap() {
+        let fmt = e[0].as_str().unwrap();
+        let back: Vec<_> = e[2].as_array().unwrap().iter().map(record).collect();
+        assert_eq!(parse(e[1].as_str().unwrap(), fmt), back, "input {fmt}");
+    }
+    for e in g["format_of"].as_array().unwrap() {
+        assert_eq!(format_of(e[0].as_str().unwrap()), e[1].as_str().unwrap());
+    }
+    // the history database: export and import again
+    let h = dictz::history::HistoryStore::open_in_memory().unwrap();
+    h.record("apple", "").unwrap();
+    h.record("apple", "").unwrap();
+    let items = h.history_items(10).unwrap();
+    assert_eq!(items[0].2, 2);
+    let h2 = dictz::history::HistoryStore::open_in_memory().unwrap();
+    assert_eq!(h2.import_history(&items).unwrap(), 1);
+    assert_eq!(
+        h2.import_favorites(&[("kalem".into(), 0.0, "pen".into())])
+            .unwrap(),
+        1
+    );
+    assert_eq!(h2.get_note("kalem").unwrap(), "pen");
+}
+
+#[test]
+fn sources_match_python_edition() {
+    use dictz::sources::*;
+    let g = golden("extra_sources_golden.json");
+    let p = &g["prefs"];
+    let set = Settings {
+        wikipedia: strs(&p["sources.wikipedia"]),
+        dict_servers: strs(&p["sources.dict_servers"]),
+        lingualibre: strs(&p["sources.lingualibre"]),
+        forvo_key: p["sources.forvo_key"].as_str().unwrap().into(),
+        forvo_langs: strs(&p["sources.forvo_langs"]),
+        programs: strs(&p["sources.programs"]),
+        websites: strs(&p["sources.websites"]),
+    };
+    let ours: Vec<Vec<String>> = configured(&set)
+        .into_iter()
+        .map(|s| vec![s.kind, s.name, s.target, s.extra])
+        .collect();
+    let theirs: Vec<Vec<String>> = g["configured"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(strs)
+        .collect();
+    assert_eq!(ours, theirs);
+    let w = g["word"].as_str().unwrap();
+    assert_eq!(
+        vec![
+            mediawiki_url("https://en.wikipedia.org/w", w),
+            mediawiki_url("https://tr.wiktionary.org/w", w)
+        ],
+        strs(&g["mediawiki_url"])
+    );
+    assert_eq!(
+        vec![
+            website_url("https://x.org/?q=%GDWORD%&a=1", w),
+            website_url("https://y.org/w/", w)
+        ],
+        strs(&g["website_url"])
+    );
+    assert_eq!(
+        lingualibre_url("eng", "a.b(c)"),
+        g["lingualibre_url"].as_str().unwrap()
+    );
+    assert_eq!(forvo_url("K Y", "en", w), g["forvo_url"].as_str().unwrap());
+    for c in g["mediawiki"].as_array().unwrap() {
+        assert_eq!(
+            parse_mediawiki(c[0].as_str().unwrap(), c[1].as_str().unwrap()),
+            c[2].as_str().unwrap()
+        );
+    }
+    let ll = &g["lingualibre"];
+    assert_eq!(
+        parse_lingualibre(ll[0].as_str().unwrap(), "eng", "house"),
+        strs(&ll[1])
+    );
+    let fv = &g["forvo"];
+    let theirs: Vec<(String, String)> = fv[1]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| (x[0].as_str().unwrap().into(), x[1].as_str().unwrap().into()))
+        .collect();
+    assert_eq!(parse_forvo(fv[0].as_str().unwrap()), theirs);
+    let dc = &g["dict"];
+    let theirs: Vec<(String, String)> = dc[1]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| (x[0].as_str().unwrap().into(), x[1].as_str().unwrap().into()))
+        .collect();
+    assert_eq!(parse_dict_response(dc[0].as_str().unwrap()), theirs);
+    for c in g["split"].as_array().unwrap() {
+        let cmd = c[0].as_str().unwrap();
+        assert_eq!(split_command(cmd), strs(&c[1]), "{cmd}");
+        assert_eq!(program_args(cmd, "w x"), strs(&c[2]), "{cmd}");
+    }
+    assert_eq!(
+        sound_article(&[
+            ("https://a/b.ogg".into(), "b <1>".into()),
+            ("3.mp3".into(), "x/3.mp3".into())
+        ]),
+        g["sound_article"].as_str().unwrap()
+    );
+    assert_eq!(
+        website_article("G", "https://g/?q=a&b", "a&b"),
+        g["website_article"].as_str().unwrap()
+    );
+}
+
+#[test]
+fn sound_folders_find_words() {
+    let dir = std::env::temp_dir().join(format!("dictz-sf-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("en")).unwrap();
+    std::fs::write(dir.join("en").join("House.mp3"), b"ID3x").unwrap();
+    let sf = dictz::sources::SoundFolders::new(&[dir.display().to_string()]);
+    let body = sf.lookup("house");
+    assert!(body.contains("href=\"sound://0.mp3\""), "{body}");
+    assert_eq!(sf.read("0.mp3").unwrap(), b"ID3x");
+    assert!(sf.lookup("nothing").is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn anki_request_matches_python_edition() {
+    let g = golden("anki_golden.json");
+    let p = &g["prefs"];
+    let s = dictz::anki::Settings {
+        url: String::new(),
+        deck: p["anki.deck"].as_str().unwrap().into(),
+        model: p["anki.model"].as_str().unwrap().into(),
+        front_field: p["anki.front_field"].as_str().unwrap().into(),
+        back_field: p["anki.back_field"].as_str().unwrap().into(),
+        tags: p["anki.tags"].as_str().unwrap().into(),
+        allow_duplicates: p["anki.allow_duplicates"].as_bool().unwrap(),
+    };
+    assert_eq!(
+        dictz::anki::note_back("pen\n<pencil> & co\n"),
+        g["back"].as_str().unwrap()
+    );
+    assert_eq!(
+        dictz::anki::note_request(&s, "kalem", g["back"].as_str().unwrap()),
+        g["request"]
+    );
+    for c in g["errors"].as_array().unwrap() {
+        assert_eq!(
+            dictz::anki::answer_error(c[0].as_str().unwrap()),
+            c[1].as_str().map(String::from)
+        );
+    }
+}
+
+#[test]
+fn changeable_shortcuts_match_python_edition() {
+    use dictz::shortcuts::*;
+    let g = golden("shortcuts_golden.json");
+    let ours: Vec<Vec<String>> = ACTIONS
+        .iter()
+        .map(|(a, b, c)| vec![a.to_string(), b.to_string(), c.to_string()])
+        .collect();
+    let theirs: Vec<Vec<String>> = g["actions"].as_array().unwrap().iter().map(strs).collect();
+    assert_eq!(ours, theirs);
+    let lines = strs(&g["lines"]);
+    let ov: Vec<(String, String)> = g["overrides"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(k, v)| (k.clone(), v.as_str().unwrap().into()))
+        .collect();
+    assert_eq!(overrides(&lines), ov);
+    let eff = effective(&lines);
+    let theirs: Vec<(String, String)> = g["effective"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(k, v)| (k.clone(), v.as_str().unwrap().into()))
+        .collect();
+    assert_eq!(eff, theirs);
+    assert_eq!(to_lines(&eff), strs(&g["to_lines"]));
+    let cf: Vec<(String, Vec<String>)> = g["conflicts"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(k, v)| (k.clone(), strs(v)))
+        .collect();
+    assert_eq!(conflicts(&eff), cf);
+    let rows_theirs: Vec<(String, String)> = g["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| (x[0].as_str().unwrap().into(), x[1].as_str().unwrap().into()))
+        .collect();
+    assert_eq!(rows(&lines), rows_theirs);
 }

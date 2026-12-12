@@ -169,7 +169,9 @@ impl Services {
             .store(scan && prefs.bool("scan.selection"), Ordering::SeqCst);
         #[cfg(feature = "scan")]
         {
-            if scan && !self.clipboard_started {
+            // Ctrl+C+C (0.3.6) needs the clipboard watcher with the scan off too
+            let ccc = prefs.bool("hotkeys.enabled") && prefs.bool("hotkeys.ctrl_c_c");
+            if (scan || ccc) && !self.clipboard_started {
                 self.clipboard_started = true;
                 clipboard::start(self.sender(), self.selection_on.clone());
             }

@@ -100,6 +100,8 @@ class DefinitionView(QWidget):
     find_result = Signal(int, int)  # active match, total
     # right click (0.3.4): where (global) and the selected text
     context_requested = Signal(object, str)
+    # a word double-clicked in the article (0.3.6)
+    word_double_clicked = Signal(str)
 
     def __init__(self, prefs: Preferences, parent: QWidget | None = None):
         super().__init__(parent)
@@ -127,6 +129,32 @@ class DefinitionView(QWidget):
         self._view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self._view.customContextMenuRequested.connect(
             lambda pos: self.context_requested.emit(self._view.mapToGlobal(pos), self.selected_text()))
+        self._dbl_watched: set[int] = set()
+        self._watch_double_clicks()
+
+    def _watch_double_clicks(self) -> None:
+        """Double clicks reach the widget that draws the page (QTextBrowser's
+        viewport, QWebEngineView's render widget, made after the first page)."""
+        targets = [self._view.viewport()] if self._html_mode == "text" else [self._view.focusProxy()]  # type: ignore[attr-defined]
+        for w in targets:
+            if w is not None and id(w) not in self._dbl_watched:
+                self._dbl_watched.add(id(w))
+                w.installEventFilter(self)
+
+    def eventFilter(self, obj, event):  # noqa: N802
+        from PySide6.QtCore import QEvent, QTimer
+
+        if event.type() == QEvent.Type.MouseButtonDblClick:
+            # the browser selects the word first; read it a moment later
+            QTimer.singleShot(60, self._emit_double_click)
+        return super().eventFilter(obj, event)
+
+    def _emit_double_click(self) -> None:
+        from ..core.scantext import clean_scan_text
+
+        word = clean_scan_text(self.selected_text(), 80)
+        if word:
+            self.word_double_clicked.emit(word)
 
     def selected_text(self) -> str:
         """The text selected in the article ("" = none)."""
@@ -291,6 +319,9 @@ class DefinitionView(QWidget):
                 f"<body><main>{body_html}</main></body></html>")
         if self._html_mode == "web":
             self._view.setHtml(full, QUrl("dictz://article/"))  # type: ignore[attr-defined]
+            from PySide6.QtCore import QTimer
+
+            QTimer.singleShot(300, self._watch_double_clicks)
         else:
             self._view.setHtml(full)  # type: ignore[attr-defined]
 

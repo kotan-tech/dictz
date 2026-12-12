@@ -17,6 +17,7 @@ class DefinitionTabs(QTabWidget):
     link_activated = Signal(str)
     find_result = Signal(int, int)
     context_requested = Signal(object, str)  # right click in an article (0.3.4)
+    word_double_clicked = Signal(str)  # 0.3.6
 
     def __init__(self, prefs: Preferences, parent: QWidget | None = None):
         super().__init__(parent)
@@ -64,6 +65,7 @@ class DefinitionTabs(QTabWidget):
         view.link_activated.connect(self.link_activated)
         view.find_result.connect(self.find_result)
         view.context_requested.connect(self.context_requested)
+        view.word_double_clicked.connect(self.word_double_clicked)
         self.addTab(view, self._title(word, True))
         self.setCurrentWidget(view)
         if not word:
@@ -89,6 +91,24 @@ class DefinitionTabs(QTabWidget):
             self.setTabText(idx, self._title(word, bool(entries)))
             self.setTabToolTip(idx, word)
         self.current_word_changed.emit(self.current_word())
+
+    def append_to(self, word: str, entries: list[DictionaryEntry]) -> list[DefinitionView]:
+        """Add articles that came later (online sources, 0.3.6) to every tab
+        still showing ``word``; returns those tabs."""
+        hit = []
+        for v in self.views():
+            if v.word != word or not entries:
+                continue
+            had = {(e.dictionary_id, e.headword) for e in v.entries}
+            new = [e for e in entries if (e.dictionary_id, e.headword) not in had]
+            if not new:
+                continue
+            v.show_entries(word, list(v.entries) + new)
+            idx = self.indexOf(v)
+            if idx >= 0:
+                self.setTabText(idx, self._title(word, True))
+            hit.append(v)
+        return hit
 
     def open_words(self) -> list[str]:
         return [v.word for v in self.views() if v.word]

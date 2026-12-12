@@ -1,0 +1,420 @@
+{
+ "history": [
+  {
+   "word": "apple",
+   "time": 1765500000,
+   "count": 3
+  },
+  {
+   "word": "say \"hi\", ok",
+   "time": 1765400000,
+   "count": 1,
+   "definition": "line1\nline2\t<b>"
+  },
+  {
+   "word": "kalem",
+   "time": 0,
+   "count": 2
+  }
+ ],
+ "favorites": [
+  {
+   "word": "kalem",
+   "time": 1765500000,
+   "note": "pen, pencil"
+  },
+  {
+   "word": "kitap",
+   "time": 0,
+   "note": ""
+  },
+  {
+   "word": "Straße & <tag>",
+   "time": 1765300000,
+   "note": "çok\nsatır",
+   "definition": "x"
+  }
+ ],
+ "exports": [
+  [
+   "history",
+   "txt",
+   "apple\nsay \"hi\", ok\nkalem\n",
+   [
+    {
+     "word": "apple",
+     "time": 0.0
+    },
+    {
+     "word": "say \"hi\", ok",
+     "time": 0.0
+    },
+    {
+     "word": "kalem",
+     "time": 0.0
+    }
+   ]
+  ],
+  [
+   "history",
+   "csv",
+   "word,last_looked_up,count\napple,2025-12-12T00:40:00Z,3\n\"say \"\"hi\"\", ok\",2025-12-10T20:53:20Z,1\nkalem,,2\n",
+   [
+    {
+     "word": "apple",
+     "time": 1765500000.0,
+     "count": 3
+    },
+    {
+     "word": "say \"hi\", ok",
+     "time": 1765400000.0,
+     "count": 1
+    },
+    {
+     "word": "kalem",
+     "time": 0.0,
+     "count": 2
+    }
+   ]
+  ],
+  [
+   "history",
+   "tsv",
+   "#separator:tab\n#html:true\n#columns:Front\tBack\napple\t\nsay \"hi\", ok\tline1<br>line2 &lt;b&gt;\nkalem\t\n",
+   [
+    {
+     "word": "apple",
+     "time": 0.0
+    },
+    {
+     "word": "say \"hi\", ok",
+     "time": 0.0
+    },
+    {
+     "word": "kalem",
+     "time": 0.0
+    }
+   ]
+  ],
+  [
+   "history",
+   "json",
+   "{\n \"dictz\": \"history\",\n \"version\": 1,\n \"items\": [\n  {\n   \"word\": \"apple\",\n   \"time\": \"2025-12-12T00:40:00Z\",\n   \"count\": 3\n  },\n  {\n   \"word\": \"say \\\"hi\\\", ok\",\n   \"time\": \"2025-12-10T20:53:20Z\",\n   \"count\": 1,\n   \"definition\": \"line1\\nline2\\t<b>\"\n  },\n  {\n   \"word\": \"kalem\",\n   \"time\": \"\",\n   \"count\": 2\n  }\n ]\n}\n",
+   [
+    {
+     "word": "apple",
+     "time": 1765500000.0,
+     "count": 3
+    },
+    {
+     "word": "say \"hi\", ok",
+     "time": 1765400000.0,
+     "count": 1
+    },
+    {
+     "word": "kalem",
+     "time": 0.0,
+     "count": 2
+    }
+   ]
+  ],
+  [
+   "history",
+   "html",
+   "<!doctype html>\n<html><head><meta charset=\"utf-8\">\n<title>dictz — history</title>\n<style>body{font:15px/1.5 system-ui,sans-serif;max-width:46em;margin:2em auto;padding:0 1em}li{margin:.4em 0}time{color:#888;font-size:.85em;margin-left:.6em}.d{white-space:pre-wrap;color:#444;margin:.2em 0 0}</style>\n</head><body><h1>dictz — history</h1>\n<ol class=\"dictz-history\">\n<li data-word=\"apple\"><b>apple</b><time>2025-12-12T00:40:00Z</time></li>\n<li data-word=\"say &quot;hi&quot;, ok\"><b>say &quot;hi&quot;, ok</b><time>2025-12-10T20:53:20Z</time><p class=\"d\">line1\nline2\t&lt;b&gt;</p></li>\n<li data-word=\"kalem\"><b>kalem</b><time></time></li>\n</ol>\n</body></html>\n",
+   [
+    {
+     "word": "apple",
+     "time": 1765500000.0
+    },
+    {
+     "word": "say \"hi\", ok",
+     "time": 1765400000.0
+    },
+    {
+     "word": "kalem",
+     "time": 0.0
+    }
+   ]
+  ],
+  [
+   "history",
+   "md",
+   "# dictz — history\n\n- **apple** (2025-12-12T00:40:00Z)\n- **say \"hi\", ok** (2025-12-10T20:53:20Z)\n- **kalem**\n",
+   [
+    {
+     "word": "apple",
+     "time": 1765500000.0
+    },
+    {
+     "word": "say \"hi\", ok",
+     "time": 1765400000.0
+    },
+    {
+     "word": "kalem",
+     "time": 0.0
+    }
+   ]
+  ],
+  [
+   "favorites",
+   "txt",
+   "kalem\nkitap\nStraße & <tag>\n",
+   [
+    {
+     "word": "kalem",
+     "time": 0.0
+    },
+    {
+     "word": "kitap",
+     "time": 0.0
+    },
+    {
+     "word": "Straße & <tag>",
+     "time": 0.0
+    }
+   ]
+  ],
+  [
+   "favorites",
+   "csv",
+   "word,added,note\nkalem,2025-12-12T00:40:00Z,\"pen, pencil\"\nkitap,,\nStraße & <tag>,2025-12-09T17:06:40Z,\"çok\nsatır\"\n",
+   [
+    {
+     "word": "kalem",
+     "time": 1765500000.0,
+     "note": "pen, pencil"
+    },
+    {
+     "word": "kitap",
+     "time": 0.0
+    },
+    {
+     "word": "Straße & <tag>",
+     "time": 1765300000.0,
+     "note": "çok\nsatır"
+    }
+   ]
+  ],
+  [
+   "favorites",
+   "tsv",
+   "#separator:tab\n#html:true\n#columns:Front\tBack\nkalem\tpen, pencil\nkitap\t\nStraße & <tag>\tx\n",
+   [
+    {
+     "word": "kalem",
+     "time": 0.0
+    },
+    {
+     "word": "kitap",
+     "time": 0.0
+    },
+    {
+     "word": "Straße & <tag>",
+     "time": 0.0
+    }
+   ]
+  ],
+  [
+   "favorites",
+   "json",
+   "{\n \"dictz\": \"favorites\",\n \"version\": 1,\n \"items\": [\n  {\n   \"word\": \"kalem\",\n   \"time\": \"2025-12-12T00:40:00Z\",\n   \"note\": \"pen, pencil\"\n  },\n  {\n   \"word\": \"kitap\",\n   \"time\": \"\"\n  },\n  {\n   \"word\": \"Straße & <tag>\",\n   \"time\": \"2025-12-09T17:06:40Z\",\n   \"note\": \"çok\\nsatır\",\n   \"definition\": \"x\"\n  }\n ]\n}\n",
+   [
+    {
+     "word": "kalem",
+     "time": 1765500000.0,
+     "note": "pen, pencil"
+    },
+    {
+     "word": "kitap",
+     "time": 0.0
+    },
+    {
+     "word": "Straße & <tag>",
+     "time": 1765300000.0,
+     "note": "çok\nsatır"
+    }
+   ]
+  ],
+  [
+   "favorites",
+   "html",
+   "<!doctype html>\n<html><head><meta charset=\"utf-8\">\n<title>dictz — favourites</title>\n<style>body{font:15px/1.5 system-ui,sans-serif;max-width:46em;margin:2em auto;padding:0 1em}li{margin:.4em 0}time{color:#888;font-size:.85em;margin-left:.6em}.d{white-space:pre-wrap;color:#444;margin:.2em 0 0}</style>\n</head><body><h1>dictz — favourites</h1>\n<ol class=\"dictz-favorites\">\n<li data-word=\"kalem\"><b>kalem</b><time>2025-12-12T00:40:00Z</time> <i>pen, pencil</i></li>\n<li data-word=\"kitap\"><b>kitap</b><time></time></li>\n<li data-word=\"Straße &amp; &lt;tag&gt;\"><b>Straße &amp; &lt;tag&gt;</b><time>2025-12-09T17:06:40Z</time> <i>çok\nsatır</i><p class=\"d\">x</p></li>\n</ol>\n</body></html>\n",
+   [
+    {
+     "word": "kalem",
+     "time": 1765500000.0
+    },
+    {
+     "word": "kitap",
+     "time": 0.0
+    },
+    {
+     "word": "Straße & <tag>",
+     "time": 1765300000.0
+    }
+   ]
+  ],
+  [
+   "favorites",
+   "md",
+   "# dictz — favourites\n\n- **kalem** (2025-12-12T00:40:00Z) — pen, pencil\n- **kitap**\n- **Straße & <tag>** (2025-12-09T17:06:40Z) — çok satır\n",
+   [
+    {
+     "word": "kalem",
+     "time": 1765500000.0,
+     "note": "pen, pencil"
+    },
+    {
+     "word": "kitap",
+     "time": 0.0
+    },
+    {
+     "word": "Straße & <tag>",
+     "time": 1765300000.0,
+     "note": "çok satır"
+    }
+   ]
+  ]
+ ],
+ "inputs": [
+  [
+   "txt",
+   "# GoldenDict history\nword one\n\n  two  \nword one\n",
+   [
+    {
+     "word": "word one",
+     "time": 0.0
+    },
+    {
+     "word": "two",
+     "time": 0.0
+    }
+   ]
+  ],
+  [
+   "json",
+   "[\"a\", \"b\", {\"word\": \"c\", \"time\": \"2025-12-12T00:00:00Z\", \"note\": \"n\"}, 5]",
+   [
+    {
+     "word": "a",
+     "time": 0.0
+    },
+    {
+     "word": "b",
+     "time": 0.0
+    },
+    {
+     "word": "c",
+     "time": 1765497600.0,
+     "note": "n"
+    }
+   ]
+  ],
+  [
+   "json",
+   "{\"words\": [\"x\", \"y\"]}",
+   [
+    {
+     "word": "x",
+     "time": 0.0
+    },
+    {
+     "word": "y",
+     "time": 0.0
+    }
+   ]
+  ],
+  [
+   "csv",
+   "Kelime,Tarih\nfoo,2025-01-02\n\"b,ar\",\nbaz,1700000000\n",
+   [
+    {
+     "word": "foo",
+     "time": 1735776000.0
+    },
+    {
+     "word": "b,ar",
+     "time": 0.0
+    },
+    {
+     "word": "baz",
+     "time": 1700000000.0
+    }
+   ]
+  ],
+  [
+   "tsv",
+   "front\tback\nalpha\tAlpha <b>x</b>\nbeta\n",
+   [
+    {
+     "word": "alpha",
+     "time": 0.0
+    },
+    {
+     "word": "beta",
+     "time": 0.0
+    }
+   ]
+  ],
+  [
+   "html",
+   "<ul><li>one</li><li data-word=\"t&amp;w\"><b>t&amp;w</b><time>2025-12-12T10:00:00Z</time></li></ul>",
+   [
+    {
+     "word": "one",
+     "time": 0.0
+    },
+    {
+     "word": "t&w",
+     "time": 1765533600.0
+    }
+   ]
+  ],
+  [
+   "md",
+   "# x\n- **bold** (2025-12-12T10:00:00Z) — note here\n* plain\n- **only**\n",
+   [
+    {
+     "word": "bold",
+     "time": 1765533600.0,
+     "note": "note here"
+    },
+    {
+     "word": "plain",
+     "time": 0.0
+    },
+    {
+     "word": "only",
+     "time": 0.0
+    }
+   ]
+  ]
+ ],
+ "format_of": [
+  [
+   "a.TXT",
+   "txt"
+  ],
+  [
+   "b.htm",
+   "html"
+  ],
+  [
+   "c",
+   "txt"
+  ],
+  [
+   "d.json",
+   "json"
+  ],
+  [
+   "e.markdown",
+   "md"
+  ],
+  [
+   "f.xyz",
+   "txt"
+  ]
+ ]
+}

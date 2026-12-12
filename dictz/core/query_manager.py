@@ -532,6 +532,11 @@ class QueryManager:
     def media(self, name: str) -> MediaResolver | None:
         return self._media.get(name)
 
+    def set_media(self, name: str, resolver) -> None:
+        """The media of an extra source (sound folders, online, 0.3.6): any
+        object with ``read(name) -> bytes | None``."""
+        self._media[name] = resolver
+
     # ------------------------------------------------------------ lookups
 
     def search(self, word: str, exact: bool = True, dictionaries: list[str] | None = None,

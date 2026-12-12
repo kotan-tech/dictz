@@ -11,6 +11,7 @@ mod audio;
 mod center;
 mod dictbadge;
 mod fonts;
+mod keys;
 mod langflags;
 mod prefs_window;
 mod render;

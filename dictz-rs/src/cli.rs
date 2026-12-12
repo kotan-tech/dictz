@@ -40,8 +40,9 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("reindex", "rebuild the search index"),
     ("scan", "find dictionary files in folders"),
     ("dump", "export a dictionary as tsv / json / txt"),
-    ("history", "lookup history"),
-    ("favorites", "favorite words"),
+    ("stem", "base forms of a word (morphology, transliteration)"),
+    ("history", "lookup history (--export / --import FILE)"),
+    ("favorites", "favorite words (export / import FILE)"),
     ("config", "show and change settings"),
     ("paths", "where dictz keeps its files"),
     ("doctor", "check the installation"),
@@ -358,6 +359,13 @@ enum Cmd {
         #[arg(short = 'o', long, value_name = "FILE")]
         output: Option<PathBuf>,
     },
+    /// base forms of a word (morphology, transliteration)
+    Stem {
+        #[arg(required = true)]
+        word: Vec<String>,
+        #[arg(long)]
+        json: bool,
+    },
     /// lookup history
     History {
         #[arg(short = 'n', long, default_value_t = 50, value_name = "N")]
@@ -370,18 +378,30 @@ enum Cmd {
         /// delete one word from the history
         #[arg(long, value_name = "WORD")]
         remove: Option<String>,
+        /// write the history (.txt .csv .tsv .json .html .md; - = stdout)
+        #[arg(long, value_name = "FILE")]
+        export: Option<String>,
+        /// add the words of an exported file
+        #[arg(long = "import", value_name = "FILE")]
+        import_: Option<String>,
+        /// file format (default: from the file name)
+        #[arg(short = 'F', long, value_parser = ["txt", "csv", "tsv", "json", "html", "md"])]
+        format: Option<String>,
     },
     /// favorite words
     #[command(alias = "fav")]
     Favorites {
         #[arg(value_enum)]
         action: Option<FavAction>,
-        #[arg(value_name = "WORD")]
+        #[arg(value_name = "WORD|FILE")]
         words: Vec<String>,
         #[arg(short = 'n', long, default_value_t = 500, value_name = "N")]
         limit: usize,
         #[arg(long)]
         json: bool,
+        /// file format for export / import (default: from the file name)
+        #[arg(short = 'F', long, value_parser = ["txt", "csv", "tsv", "json", "html", "md"])]
+        format: Option<String>,
     },
     /// show and change settings
     Config {
@@ -486,7 +506,7 @@ struct LookupArgs {
     verbose: bool,
 }
 
-#[derive(Clone, Copy, ValueEnum)]
+#[derive(Clone, Copy, ValueEnum, PartialEq)]
 enum DumpFormat {
     Tsv,
     Json,
@@ -499,6 +519,8 @@ enum FavAction {
     Add,
     Remove,
     Clear,
+    Export,
+    Import,
 }
 
 #[derive(Clone, Copy, ValueEnum, PartialEq)]
@@ -933,6 +955,116 @@ fn entry_json(e: &DictionaryEntry) -> Value {
 
 // ------------------------------------------------------------------ commands
 
+/// Base forms and other alphabets of `word` the settings ask for (0.3.6).
+fn cli_forms(p: &crate::settings::Preferences, word: &str) -> Vec<String> {
+    let codes: Vec<String> = p
+        .list("morphology.transliteration")
+        .into_iter()
+        .filter(|c| !c.trim().is_empty())
+        .collect();
+    let mut out = crate::translit::alternatives(word, &codes);
+    if p.bool("morphology.enabled") {
+        let m = crate::morph::Morphology::new(
+            &p.list("morphology.folders"),
+            p.bool("morphology.builtin"),
+            &p.list("morphology.disabled"),
+        );
+        out.extend(m.forms(word));
+    }
+    let mut seen = std::collections::HashSet::new();
+    out.into_iter()
+        .filter(|f| f != word && seen.insert(f.clone()))
+        .collect()
+}
+
+/// `dct history --export / --import`, `dct favorites export / import`.
+fn export_import(
+    h: &HistoryStore,
+    kind: &str,
+    export: Option<String>,
+    import: Option<String>,
+    format: Option<String>,
+) -> i32 {
+    use crate::exchange::{self, Record};
+    if let Some(file) = export {
+        let fmt = format
+            .as_deref()
+            .unwrap_or(exchange::format_of(&file))
+            .to_string();
+        let recs: Vec<Record> = if kind == "favorites" {
+            h.favorite_items(1_000_000)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(w, t, n)| Record {
+                    word: w,
+                    time: t,
+                    note: Some(n),
+                    ..Default::default()
+                })
+                .collect()
+        } else {
+            h.history_items(1_000_000)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(w, t, c)| Record {
+                    word: w,
+                    time: t,
+                    count: Some(c),
+                    ..Default::default()
+                })
+                .collect()
+        };
+        let text = exchange::export(kind, &recs, &fmt);
+        if file == "-" {
+            print!("{text}");
+        } else {
+            if let Err(e) = std::fs::write(&file, text) {
+                eprintln!("error: {file}: {e}");
+                return 1;
+            }
+            eprintln!("wrote {} words to {}", recs.len(), file);
+        }
+        return 0;
+    }
+    let file = import.unwrap_or_default();
+    let fmt = format
+        .as_deref()
+        .unwrap_or(exchange::format_of(&file))
+        .to_string();
+    let text = if file == "-" {
+        let mut s = String::new();
+        let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut s);
+        s
+    } else {
+        match std::fs::read(&file) {
+            Ok(b) => String::from_utf8_lossy(&b).into_owned(),
+            Err(e) => {
+                eprintln!("error: {file}: {e}");
+                return 1;
+            }
+        }
+    };
+    let recs = exchange::parse(&text, &fmt);
+    let n = if kind == "favorites" {
+        h.import_favorites(
+            &recs
+                .iter()
+                .map(|r| (r.word.clone(), r.time, r.note.clone().unwrap_or_default()))
+                .collect::<Vec<_>>(),
+        )
+    } else {
+        h.import_history(
+            &recs
+                .iter()
+                .map(|r| (r.word.clone(), r.time, r.count.unwrap_or(1)))
+                .collect::<Vec<_>>(),
+        )
+    }
+    .unwrap_or(0);
+    println!("added {} of {} words", n, recs.len());
+    0
+}
+
 fn cmd_lookup(ctx: &mut Ctx, a: LookupArgs, out: &Out) -> i32 {
     let word = a.word.join(" ").trim().to_string();
     let names = if a.dict.is_empty() {
@@ -952,9 +1084,20 @@ fn cmd_lookup(ctx: &mut Ctx, a: LookupArgs, out: &Out) -> i32 {
         )
     };
     let limit = a.limit.unwrap_or(max_articles);
+    let forms = cli_forms(ctx.prefs(), &word);
     let mut qm = ctx.qm(names.clone(), true);
     let started = Instant::now();
     let mut entries = qm.search_in(&word, !a.prefix, names.as_deref(), Some(limit));
+    if entries.is_empty() && !a.prefix {
+        // kalemler → kalem, books → book, privet → привет (0.3.6)
+        for form in forms {
+            let left = limit.saturating_sub(entries.len());
+            entries.extend(qm.search_in(&form, true, names.as_deref(), Some(left)));
+            if entries.len() >= limit {
+                break;
+            }
+        }
+    }
     if entries.is_empty() && !a.prefix && prefix_fallback {
         entries = qm.search_in(&word, false, names.as_deref(), Some(limit));
     }
@@ -2199,12 +2342,39 @@ pub fn run(args: Vec<String>) -> Outcome {
             format,
             output,
         }) => cmd_dump(&mut ctx, &target, format, output),
+        Some(Cmd::Stem { word, json }) => {
+            let forms = cli_forms(ctx.prefs(), word.join(" ").trim());
+            if json {
+                print_json(&json!(forms));
+            } else {
+                for f in &forms {
+                    println!("{f}");
+                }
+            }
+            if forms.is_empty() {
+                1
+            } else {
+                0
+            }
+        }
         Some(Cmd::History {
             limit,
             json,
             clear,
             remove,
+            export,
+            import_,
+            format,
         }) => {
+            if export.is_some() || import_.is_some() {
+                return Outcome::Exit(export_import(
+                    ctx.history(),
+                    "history",
+                    export,
+                    import_,
+                    format,
+                ));
+            }
             let h = ctx.history();
             if clear {
                 let _ = h.clear_history();
@@ -2228,9 +2398,29 @@ pub fn run(args: Vec<String>) -> Outcome {
             words,
             limit,
             json,
+            format,
         }) => {
+            let act = action.unwrap_or(FavAction::List);
+            if act == FavAction::Export || act == FavAction::Import {
+                let Some(file) = words.first().cloned() else {
+                    let name = if act == FavAction::Export {
+                        "export"
+                    } else {
+                        "import"
+                    };
+                    eprintln!("error: favorites {name} needs a FILE (- = standard input / output)");
+                    return Outcome::Exit(2);
+                };
+                let (e, i) = if act == FavAction::Export {
+                    (Some(file), None)
+                } else {
+                    (None, Some(file))
+                };
+                return Outcome::Exit(export_import(ctx.history(), "favorites", e, i, format));
+            }
             let h = ctx.history();
-            match action.unwrap_or(FavAction::List) {
+            match act {
+                FavAction::Export | FavAction::Import => {}
                 FavAction::Add => {
                     for w in words {
                         let _ = h.add_favorite(&w);

@@ -8,7 +8,7 @@ use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, Color32, FontFamily, Key, KeyboardShortcut, Modifiers, RichText};
+use eframe::egui::{self, Color32, FontFamily, Key, RichText};
 use serde_json::Value;
 
 use crate::history::HistoryStore;
@@ -21,7 +21,6 @@ use crate::query::{
     Suggestion,
 };
 use crate::settings::{state_defaults, Preferences};
-use crate::shortcuts::SHORTCUTS;
 use crate::{DictionaryEntry, VERSION};
 
 use super::prefs_window::{self, Advanced, PrefsWindow};
@@ -32,6 +31,8 @@ use super::uiicons;
 use super::window::MainWindow;
 use super::{audio, fonts, system};
 use crate::scantext::{clean_scan_text, DoubleCopy};
+
+mod extras;
 
 const NEW_TAB: &str = "Yeni sekme";
 
@@ -114,7 +115,14 @@ struct ArticleMenu {
     stage: u8,
     before: Option<String>,
     text: String,
+    /// A double click (0.3.6): the selected word is looked up, no menu.
+    lookup: bool,
 }
+
+/// Answers of the online sources: (source, word, [(dictionary, headword, article)]).
+type OnlineAnswer = (String, String, Vec<OnlineArticle>);
+/// (dictionary, headword, article) of an online source.
+type OnlineArticle = (String, String, String);
 
 enum Action {
     CreateShortcuts,
@@ -183,7 +191,11 @@ enum Action {
     SaveArticle,
     /// The article in the browser with its print dialog (egui cannot print).
     PrintArticle,
-    ExportFavorites,
+    /// Export / import the history or the favourites (0.3.6): "history" | "favorites".
+    ExportItems(&'static str),
+    ImportItems(&'static str),
+    /// A card for Anki (0.3.6): (front, back); `None` = the page's word and text.
+    SendToAnki(Option<(String, String)>),
     OpenFind,
     FindStep(isize),
     ExpandAll(bool),
@@ -372,6 +384,18 @@ pub struct DictzApp {
     pending_popup: Option<String>,
     tray_hint_shown: bool,
     started: Instant,
+    // 0.3.6: morphology, transliteration, extra sources, Anki
+    morph: Option<crate::morph::Morphology>,
+    morph_conf: Vec<String>,
+    translit: Vec<String>,
+    sound_folders: Option<Arc<crate::sources::SoundFolders>>,
+    sound_conf: Vec<String>,
+    online_tx: std::sync::mpsc::Sender<OnlineAnswer>,
+    online_rx: Receiver<OnlineAnswer>,
+    online_cache: HashMap<(String, String), Vec<OnlineArticle>>,
+    online_due: Option<(String, Instant)>,
+    anki_tx: std::sync::mpsc::Sender<(String, Option<String>)>,
+    anki_rx: Receiver<(String, Option<String>)>,
 }
 
 impl DictzApp {
@@ -388,6 +412,8 @@ impl DictzApp {
         services.start_server(&data_dir);
         let win = MainWindow::new(cc);
         let double_copy = DoubleCopy::new(prefs.int("scan.double_copy_ms") as f64);
+        let online = channel();
+        let anki = channel();
         let _ = std::fs::create_dir_all(&data_dir);
         let mut status = None;
         let index = match IndexStore::open(&data_dir.join(INDEX_DB)) {
@@ -472,6 +498,17 @@ impl DictzApp {
             rename: None,
             langs_edit: None,
             art_menu: None,
+            morph: None,
+            morph_conf: vec!["-".into()],
+            translit: Vec::new(),
+            sound_folders: None,
+            sound_conf: Vec::new(),
+            online_tx: online.0,
+            online_rx: online.1,
+            online_cache: HashMap::new(),
+            online_due: None,
+            anki_tx: anki.0,
+            anki_rx: anki.1,
             content_rect: egui::Rect::NOTHING,
             update_rx: None,
             update_silent: true,
@@ -649,7 +686,10 @@ impl DictzApp {
             }
             match ev {
                 SvcEvent::Clipboard(text, at) => {
-                    if !self.prefs.bool("scan.enabled") || focused {
+                    let scan = self.prefs.bool("scan.enabled");
+                    let ccc =
+                        self.prefs.bool("hotkeys.enabled") && self.prefs.bool("hotkeys.ctrl_c_c");
+                    if !(scan || ccc) || focused {
                         continue;
                     }
                     let Some(word) =
@@ -659,9 +699,15 @@ impl DictzApp {
                     };
                     let now = at.duration_since(self.started).as_secs_f64() * 1000.0;
                     let double = self.double_copy.feed(&word, now);
-                    if self.prefs.bool("scan.clipboard")
-                        || (self.prefs.bool("scan.ctrl_c_c") && double)
-                    {
+                    if double && ccc {
+                        // Ctrl+C+C (0.3.6): the popup or the main window
+                        if self.prefs.str("hotkeys.ctrl_c_c_target") == "main" {
+                            self.show_main(ctx);
+                            self.open_word(&word, None, false);
+                        } else {
+                            self.popup_lookup(ctx, &word);
+                        }
+                    } else if scan && self.prefs.bool("scan.clipboard") {
                         self.popup_lookup(ctx, &word);
                     }
                 }
@@ -1356,6 +1402,7 @@ impl DictzApp {
         ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
         self.services.configure(&self.prefs);
         self.double_copy.interval_ms = self.prefs.int("scan.double_copy_ms") as f64;
+        self.apply_extras();
         for m in std::mem::take(&mut self.services.messages) {
             self.set_status(m, 10);
         }
@@ -1903,6 +1950,14 @@ impl DictzApp {
         }
         let exact = self.qm.search_in(q, true, dicts, limit);
         let mut entries = self.case_filter(q, exact);
+        // kalemler → kalem, books → book, privet → привет (0.3.6)
+        if entries.is_empty() || self.prefs.bool("morphology.always") {
+            let more = self.morph_entries(q, dicts, max.saturating_sub(entries.len()), &entries);
+            entries.extend(more);
+        }
+        if dicts.is_none() {
+            entries.extend(self.sound_entries(q));
+        }
         if entries.is_empty() && self.prefs.bool("search.ignore_punctuation") {
             // "ice-cream" → "ice cream", "icecream" (GoldenDict: ignore punctuation / whitespace)
             for w in self.qm.loose_matches(q, 20) {
@@ -1977,6 +2032,13 @@ impl DictzApp {
         tab.word = word.to_string();
         tab.content = content;
         tab.generation = self.generation;
+        if !word.is_empty() {
+            // the online sources are asked once typing has stopped (0.3.6)
+            self.online_due = Some((
+                word.to_string(),
+                Instant::now() + Duration::from_millis(650),
+            ));
+        }
         self.find_current = 0;
         if found && record {
             if self.prefs.bool("history.enabled") {
@@ -2094,7 +2156,13 @@ impl DictzApp {
         let limit = Some(self.prefs.int("search.max_articles").max(1) as usize);
         let found = self.timed(|s| {
             let exact = s.qm.search_in(&q, true, None, limit);
-            let entries = s.case_filter(&q, exact);
+            let mut entries = s.case_filter(&q, exact);
+            if entries.is_empty() || s.prefs.bool("morphology.always") {
+                let max = limit.map_or(100, |l| l.saturating_sub(entries.len()));
+                let more = s.morph_entries(&q, None, max, &entries);
+                entries.extend(more);
+            }
+            entries.extend(s.sound_entries(&q));
             if entries.is_empty() {
                 return false;
             }
@@ -2410,7 +2478,15 @@ impl DictzApp {
     }
 
     fn play_audio(&mut self, dict: &str, name: &str) {
-        let Some(bytes) = self.qm.media(dict).and_then(|m| m.read(name)) else {
+        let bytes = self.qm.media(dict).and_then(|m| m.read(name)).or_else(|| {
+            // the extra sources (0.3.6): sound folders, online pronunciations
+            if dict == crate::sources::SoundFolders::NAME {
+                self.sound_folders.as_ref().and_then(|f| f.read(name))
+            } else {
+                crate::media::remote_sound(name)
+            }
+        });
+        let Some(bytes) = bytes else {
             self.set_status(
                 tr_args("Ses dosyası bulunamadı: {name}", &[("name", &name)]),
                 4,
@@ -2831,24 +2907,9 @@ impl DictzApp {
                     }
                 }
             }
-            Action::ExportFavorites => {
-                if let Some(path) = rfd::FileDialog::new()
-                    .set_title(tr("Favorileri dışa aktar"))
-                    .set_file_name("dictz-favoriler.txt")
-                    .add_filter(tr("Metin"), &["txt"])
-                    .save_file()
-                {
-                    let all = self
-                        .history
-                        .as_ref()
-                        .and_then(|h| h.favorites(1_000_000).ok())
-                        .unwrap_or_default();
-                    match std::fs::write(&path, all.join("\n") + "\n") {
-                        Ok(()) => self.set_status(format!("{} favori kaydedildi", all.len()), 4),
-                        Err(e) => self.error = Some((tr("Kaydedilemedi"), e.to_string())),
-                    }
-                }
-            }
+            Action::ExportItems(kind) => self.export_items(kind),
+            Action::ImportItems(kind) => self.import_items(kind),
+            Action::SendToAnki(card) => self.send_to_anki(card),
             Action::OpenFind => {
                 self.find_open = true;
                 self.focus_find = true;
@@ -3025,49 +3086,13 @@ impl DictzApp {
     // ------------------------------------------------------------ shortcuts
 
     fn shortcuts(&mut self, ctx: &egui::Context, actions: &mut Vec<Action>) {
-        let cmd = Modifiers::COMMAND;
-        let shift = Modifiers::SHIFT;
-        let mut sc = |m: Modifiers, k: Key, a: Action| {
-            if ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(m, k))) {
-                actions.push(a);
+        // the keys of Tercihler → Kısayollar (0.3.6); none while new keys are recorded
+        if !self.prefs_win.as_ref().is_some_and(|w| w.capturing()) {
+            for (sc, a) in self.app_shortcuts() {
+                if ctx.input_mut(|i| i.consume_shortcut(&sc)) {
+                    actions.push(a);
+                }
             }
-        };
-        sc(cmd | shift, Key::Tab, Action::CycleTab(-1));
-        sc(cmd, Key::Tab, Action::CycleTab(1));
-        sc(cmd | shift, Key::C, Action::CopyWord);
-        sc(cmd | shift, Key::A, Action::CopyArticle(None));
-        sc(cmd | shift, Key::F, Action::OpenFind);
-        sc(cmd | shift, Key::O, Action::AddFolderDialog);
-        sc(
-            cmd | shift,
-            Key::M,
-            Action::OpenCenter(super::center::TAB_CATALOG),
-        );
-        sc(cmd | shift, Key::L, Action::AddFromLink);
-        sc(shift, Key::F3, Action::FindStep(-1));
-        sc(Modifiers::NONE, Key::F3, Action::FindStep(1));
-        sc(Modifiers::NONE, Key::F11, Action::Fullscreen);
-        sc(Modifiers::NONE, Key::F1, Action::Shortcuts);
-        sc(cmd, Key::F, Action::FocusSearch);
-        sc(cmd, Key::T, Action::NewTab);
-        sc(cmd, Key::D, Action::ToggleFavorite);
-        sc(cmd, Key::R, Action::Random);
-        sc(cmd, Key::S, Action::SaveArticle);
-        sc(cmd, Key::P, Action::PrintArticle);
-        sc(cmd, Key::B, Action::TogglePref("appearance.show_sidebar"));
-        sc(cmd, Key::Equals, Action::Zoom(0.1));
-        sc(cmd, Key::Plus, Action::Zoom(0.1));
-        sc(cmd, Key::Minus, Action::Zoom(-0.1));
-        sc(cmd, Key::Num0, Action::ZoomReset);
-        sc(cmd, Key::Comma, Action::OpenPreferences);
-        sc(cmd, Key::O, Action::AddDictionaryDialog);
-        sc(cmd, Key::M, Action::OpenManager);
-        sc(cmd, Key::Q, Action::Quit);
-        sc(Modifiers::ALT, Key::S, Action::PlayNextSound);
-        sc(Modifiers::ALT, Key::ArrowLeft, Action::NavBack);
-        sc(Modifiers::ALT, Key::ArrowRight, Action::NavForward);
-        if ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(cmd, Key::W))) {
-            actions.push(Action::CloseTab(self.current));
         }
         if self.fullscreen && ctx.input(|i| i.key_pressed(Key::Escape)) && !self.find_open {
             actions.push(Action::Fullscreen);
@@ -3087,6 +3112,12 @@ impl DictzApp {
     // ------------------------------------------------------------ panels
 
     fn menu_bar(&mut self, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
+        // the menus show the keys of Tercihler → Kısayollar (0.3.6)
+        let keys: HashMap<String, String> =
+            crate::shortcuts::effective(&self.prefs.list("hotkeys.app_shortcuts"))
+                .into_iter()
+                .collect();
+        let k = |id: &str| keys.get(id).cloned().unwrap_or_default();
         let item = |ui: &mut egui::Ui, text: &str, shortcut: &str| -> bool {
             let clicked = ui
                 .add(egui::Button::new(text).shortcut_text(shortcut))
@@ -3108,53 +3139,65 @@ impl DictzApp {
         };
         egui::menu::bar(ui, |ui| {
             ui.menu_button(tr("Dosya"), |ui| {
-                if item(ui, &tr("Makaleyi HTML olarak kaydet…"), "Ctrl+S") {
+                if item(ui, &tr("Makaleyi HTML olarak kaydet…"), &k("save_article")) {
                     actions.push(Action::SaveArticle);
                 }
-                if item(ui, &tr("Makaleyi yazdır…"), "Ctrl+P") {
+                if item(ui, &tr("Makaleyi yazdır…"), &k("print")) {
                     actions.push(Action::PrintArticle);
                 }
-                if item(ui, &tr("Favorileri dışa aktar…"), "") {
-                    actions.push(Action::ExportFavorites);
-                }
+                ui.menu_button(tr("Dışa / içe aktar"), |ui| {
+                    for (label, a) in [
+                        ("Favorileri dışa aktar…", Action::ExportItems("favorites")),
+                        ("Favorileri içe aktar…", Action::ImportItems("favorites")),
+                        ("Geçmişi dışa aktar…", Action::ExportItems("history")),
+                        ("Geçmişi içe aktar…", Action::ImportItems("history")),
+                    ] {
+                        if item(ui, &tr(label), "") {
+                            actions.push(a);
+                        }
+                    }
+                });
                 ui.separator();
                 if item(ui, &tr("Masaüstü kısayolu oluştur"), "") {
                     actions.push(Action::CreateShortcuts);
                 }
-                if item(ui, &tr("Çıkış"), "Ctrl+Q") {
+                if item(ui, &tr("Çıkış"), &k("quit")) {
                     actions.push(Action::Quit);
                 }
             });
             ui.menu_button(tr("Düzen"), |ui| {
-                if item(ui, &tr("Kelimeyi kopyala"), "Ctrl+Shift+C") {
+                if item(ui, &tr("Kelimeyi kopyala"), &k("copy_word")) {
                     actions.push(Action::CopyWord);
                 }
-                if item(ui, &tr("Makaleyi metin olarak kopyala"), "Ctrl+Shift+A") {
+                if item(ui, &tr("Makaleyi metin olarak kopyala"), &k("copy_article")) {
                     actions.push(Action::CopyArticle(None));
                 }
+                if item(ui, &tr("Anki'ye kart olarak gönder"), &k("anki")) {
+                    actions.push(Action::SendToAnki(None));
+                }
                 ui.separator();
-                if item(ui, &tr("Arama kutusuna odaklan"), "Ctrl+F") {
+                if item(ui, &tr("Arama kutusuna odaklan"), &k("focus_search")) {
                     actions.push(Action::FocusSearch);
                 }
-                if item(ui, &tr("Sayfada bul…"), "Ctrl+Shift+F") {
+                if item(ui, &tr("Sayfada bul…"), &k("find")) {
                     actions.push(Action::OpenFind);
                 }
-                if item(ui, &tr("Sonraki eşleşme"), "F3") {
+                if item(ui, &tr("Sonraki eşleşme"), &k("find_next")) {
                     actions.push(Action::FindStep(1));
                 }
-                if item(ui, &tr("Önceki eşleşme"), "Shift+F3") {
+                if item(ui, &tr("Önceki eşleşme"), &k("find_prev")) {
                     actions.push(Action::FindStep(-1));
                 }
                 ui.separator();
-                if item(ui, &tr("Tercihler…"), "Ctrl+,") {
+                if item(ui, &tr("Tercihler…"), &k("preferences")) {
                     actions.push(Action::OpenPreferences);
                 }
             });
             ui.menu_button(tr("Görünüm"), |ui| {
-                if item(ui, &tr("Yeni sekme"), "Ctrl+T") {
+                if item(ui, &tr("Yeni sekme"), &k("new_tab")) {
                     actions.push(Action::NewTab);
                 }
-                if item(ui, &tr("Sekmeyi kapat"), "Ctrl+W") {
+                if item(ui, &tr("Sekmeyi kapat"), &k("close_tab")) {
                     actions.push(Action::CloseTab(self.current));
                 }
                 if item(ui, &tr("Tüm makaleleri aç"), "") {
@@ -3167,7 +3210,7 @@ impl DictzApp {
                 for (key, label, sc) in [
                     ("appearance.show_toolbar", tr("Araç çubuğu"), ""),
                     ("appearance.show_dictionary_bar", tr("Sözlük çubuğu"), ""),
-                    ("appearance.show_sidebar", tr("Yan panel"), "Ctrl+B"),
+                    ("appearance.show_sidebar", tr("Yan panel"), &k("sidebar")),
                     ("appearance.show_found_in", tr("Bulunduğu sözlükler"), ""),
                     ("appearance.show_statusbar", tr("Durum çubuğu"), ""),
                 ] {
@@ -3176,7 +3219,7 @@ impl DictzApp {
                     }
                 }
                 ui.separator();
-                if check(ui, self.fullscreen, &tr("Tam ekran"), "F11") {
+                if check(ui, self.fullscreen, &tr("Tam ekran"), &k("fullscreen")) {
                     actions.push(Action::Fullscreen);
                 }
                 if check(
@@ -3198,13 +3241,13 @@ impl DictzApp {
                     actions.push(Action::ToggleMain);
                 }
                 ui.separator();
-                if item(ui, &tr("Büyüt"), "Ctrl+=") {
+                if item(ui, &tr("Büyüt"), &k("zoom_in")) {
                     actions.push(Action::Zoom(0.1));
                 }
-                if item(ui, &tr("Küçült"), "Ctrl+-") {
+                if item(ui, &tr("Küçült"), &k("zoom_out")) {
                     actions.push(Action::Zoom(-0.1));
                 }
-                if item(ui, &tr("Yakınlaştırmayı sıfırla"), "Ctrl+0") {
+                if item(ui, &tr("Yakınlaştırmayı sıfırla"), &k("zoom_reset")) {
                     actions.push(Action::ZoomReset);
                 }
                 ui.menu_button(tr("Tema"), |ui| {
@@ -3213,20 +3256,20 @@ impl DictzApp {
                 });
             });
             ui.menu_button(tr("Git"), |ui| {
-                if item(ui, &tr("Geri"), "Alt+←") {
+                if item(ui, &tr("Geri"), &k("back")) {
                     actions.push(Action::NavBack);
                 }
-                if item(ui, &tr("İleri"), "Alt+→") {
+                if item(ui, &tr("İleri"), &k("forward")) {
                     actions.push(Action::NavForward);
                 }
-                if item(ui, &tr("Rastgele kelime"), "Ctrl+R") {
+                if item(ui, &tr("Rastgele kelime"), &k("random")) {
                     actions.push(Action::Random);
                 }
                 ui.separator();
-                if item(ui, &tr("Sonraki sekme"), "Ctrl+Tab") {
+                if item(ui, &tr("Sonraki sekme"), &k("next_tab")) {
                     actions.push(Action::CycleTab(1));
                 }
-                if item(ui, &tr("Önceki sekme"), "Ctrl+Shift+Tab") {
+                if item(ui, &tr("Önceki sekme"), &k("prev_tab")) {
                     actions.push(Action::CycleTab(-1));
                 }
             });
@@ -3235,24 +3278,24 @@ impl DictzApp {
                 use super::center::{
                     TAB_CATALOG, TAB_FOLDERS, TAB_MINE, TAB_SETTINGS, TAB_SOURCES, TAB_TRANSFER,
                 };
-                if item(ui, &tr("Sözlükler…"), "Ctrl+M") {
+                if item(ui, &tr("Sözlükler…"), &k("dictionaries")) {
                     actions.push(Action::OpenCenter(TAB_MINE));
                 }
                 ui.separator();
-                if item(ui, &tr("Sözlük Ekle…"), "Ctrl+O") {
+                if item(ui, &tr("Sözlük Ekle…"), &k("add_dictionary")) {
                     actions.push(Action::AddDictionaryDialog);
                 }
-                if item(ui, &tr("Klasör Ekle…"), "Ctrl+Shift+O") {
+                if item(ui, &tr("Klasör Ekle…"), &k("add_folder")) {
                     actions.push(Action::AddFolderDialog);
                 }
-                if item(ui, &tr("Bağlantıdan sözlük ekle…"), "Ctrl+Shift+L") {
+                if item(ui, &tr("Bağlantıdan sözlük ekle…"), &k("add_link")) {
                     actions.push(Action::AddFromLink);
                 }
                 if item(ui, &tr("Sözlük klasörleri…"), "") {
                     actions.push(Action::OpenCenter(TAB_FOLDERS));
                 }
                 ui.separator();
-                if item(ui, &tr("Sözlük indir (katalog)…"), "Ctrl+Shift+M") {
+                if item(ui, &tr("Sözlük indir (katalog)…"), &k("catalog")) {
                     actions.push(Action::OpenCenter(TAB_CATALOG));
                 }
                 if item(ui, &tr("Kaynaklar (sunucular)…"), "") {
@@ -3274,7 +3317,7 @@ impl DictzApp {
                 }
             });
             ui.menu_button(tr("Yardım"), |ui| {
-                if item(ui, &tr("Kısayollar"), "F1") {
+                if item(ui, &tr("Kısayollar"), &k("help")) {
                     actions.push(Action::Shortcuts);
                 }
                 if item(ui, &tr("Komut satırı (CLI)"), "") {
@@ -3680,6 +3723,23 @@ impl DictzApp {
             return;
         }
         let (pos, sel, before) = (m.pos, m.text.clone(), m.before.clone());
+        if m.lookup {
+            // a double click (0.3.6): look the word up, the clipboard as it was
+            if let Some(b) = before {
+                ctx.copy_text(b);
+            }
+            self.art_menu = None;
+            let max = self.prefs.int("scan.max_length").max(1) as usize;
+            if let Some(w) = clean_scan_text(&sel, max) {
+                match self.prefs.str("article.double_click").as_str() {
+                    "popup" => actions.push(Action::PopupLookup(w)),
+                    "new_tab" => actions.push(Action::OpenWordTab(w, true)),
+                    "off" => {}
+                    _ => actions.push(Action::OpenWordTab(w, false)),
+                }
+            }
+            return;
+        }
         let mut close = false;
         let mut keep_copy = false;
         let area = egui::Area::new(egui::Id::new("article-menu"))
@@ -3721,6 +3781,12 @@ impl DictzApp {
                         }
                         if ui.button(tr("Kopyala")).clicked() {
                             keep_copy = true;
+                            close = true;
+                        }
+                        if ui.button(tr("Anki'ye gönder")).clicked() {
+                            let w = self.current_word();
+                            let front = if w.is_empty() { sel.clone() } else { w };
+                            actions.push(Action::SendToAnki(Some((front, sel.clone()))));
                             close = true;
                         }
                         ui.separator();
@@ -3772,6 +3838,11 @@ impl DictzApp {
                                 actions.push(Action::ToggleFavoriteWord(word.clone()));
                                 close = true;
                             }
+                        }
+                        if !word.is_empty() && ui.button(tr("Anki'ye kart olarak gönder")).clicked()
+                        {
+                            actions.push(Action::SendToAnki(None));
+                            close = true;
                         }
                         if !self.tab_sounds().is_empty()
                             && ui.button(format!("{} (Alt+S)", tr("Sesi çal"))).clicked()
@@ -4282,7 +4353,7 @@ impl DictzApp {
                     ui.strong(format!("Favoriler ({})", self.favorites.len()));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.small_button(tr("Dışa aktar…")).clicked() {
-                            actions.push(Action::ExportFavorites);
+                            actions.push(Action::ExportItems("favorites"));
                         }
                     });
                 });
@@ -4645,8 +4716,28 @@ impl DictzApp {
                 stage: 0,
                 before: Services::clipboard_text(),
                 text: String::new(),
+                lookup: false,
             });
             ui.ctx().request_repaint();
+        }
+        // a double-clicked word is looked up (0.3.6), read the same way
+        let double = ui.input(|i| {
+            i.pointer
+                .button_double_clicked(egui::PointerButton::Primary)
+                .then(|| i.pointer.interact_pos())
+                .flatten()
+        });
+        if let Some(pos) = double.filter(|p| self.content_rect.contains(*p)) {
+            if self.prefs.str("article.double_click") != "off" && self.art_menu.is_none() {
+                self.art_menu = Some(ArticleMenu {
+                    pos,
+                    stage: 0,
+                    before: Services::clipboard_text(),
+                    text: String::new(),
+                    lookup: true,
+                });
+                ui.ctx().request_repaint();
+            }
         }
         self.content_rect = ui.available_rect_before_wrap();
         egui::ScrollArea::vertical()
@@ -5003,9 +5094,11 @@ impl DictzApp {
                     .striped(true)
                     .spacing([24.0, 6.0])
                     .show(ui, |ui| {
-                        for (k, d) in SHORTCUTS {
-                            ui.monospace(*k);
-                            ui.label(tr(d));
+                        for (k, d) in
+                            crate::shortcuts::rows(&self.prefs.list("hotkeys.app_shortcuts"))
+                        {
+                            ui.monospace(k);
+                            ui.label(tr(&d));
                             ui.end_row();
                         }
                     });
@@ -5363,6 +5456,7 @@ impl eframe::App for DictzApp {
         }
         self.poll_loader(ctx);
         self.poll_updates();
+        self.poll_extras(ctx);
         self.handle_services(ctx);
         if self.frame_no == 3 && self.start_hidden && self.services.has_tray() {
             self.win.hide(ctx);
